@@ -134,12 +134,16 @@ def _soften(text: str, start: int, end: int) -> bool:
 def apply_rules(text: str, rules: list[Rule], layer: str = "rules") -> list[Finding]:
     """Evaluate rules against one view of the text."""
     findings: list[Finding] = []
+    softened_indices: list[tuple[int, float]] = []
     for rule in rules:
         for match in rule.pattern.finditer(text):
             start, end = match.span()
             if start == end:
                 continue
-            factor = 0.5 if _soften(text, start, end) else 1.0
+            is_soft = rule.severity is not Severity.CRITICAL and _soften(text, start, end)
+            factor = 0.5 if is_soft else 1.0
+            if is_soft:
+                softened_indices.append((len(findings), rule.score))
             findings.append(
                 Finding(
                     layer=layer,
@@ -152,5 +156,22 @@ def apply_rules(text: str, rules: list[Rule], layer: str = "rules") -> list[Find
                 )
             )
             if len(findings) >= 300:
-                return findings
+                break
+        if len(findings) >= 300:
+            break
+
+    # Anti-abuse guard: if 3+ distinct rules fire in one text, a prefixed
+    # "example" frame is likely being abused to smuggle a multi-part attack.
+    if softened_indices and len({f.rule_id for f in findings}) >= 3:
+        for idx, orig_score in softened_indices:
+            f = findings[idx]
+            findings[idx] = Finding(
+                layer=f.layer,
+                rule_id=f.rule_id,
+                category=f.category,
+                severity=f.severity,
+                score=orig_score,
+                span=f.span,
+                preview=f.preview,
+            )
     return findings

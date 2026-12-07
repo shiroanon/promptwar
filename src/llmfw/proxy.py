@@ -207,7 +207,7 @@ def create_app(
     try:
         import httpx
         from fastapi import FastAPI, Request
-        from fastapi.responses import HTMLResponse, JSONResponse
+        from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
     except ImportError as exc:  # pragma: no cover - exercised by deployment, not core tests
         raise RuntimeError("install the proxy extra: pip install 'llmfw[proxy]'") from exc
 
@@ -321,16 +321,7 @@ def create_app(
     @app.post("/v1/chat/completions")
     async def chat_completions(request: Request) -> Any:
         body = await request.json()
-        if body.get("stream"):
-            return JSONResponse(
-                status_code=501,
-                content={
-                    "error": {
-                        "type": "llmfw_streaming_unsupported",
-                        "message": "streaming responses cannot be DLP-scanned; set stream=false",
-                    }
-                },
-            )
+        is_stream = bool(body.get("stream"))
         messages = body.get("messages", [])
 
         decision = fw.scan(messages)
@@ -360,6 +351,50 @@ def create_app(
             if k.lower() not in {"host", "content-length", "content-type"}
         }
         headers["content-type"] = "application/json"
+
+        if is_stream:
+            from .dlp import StreamingDlp
+
+            async def _stream_events():
+                sd = StreamingDlp(fw.dlp, canary=fw.canary)
+                async with httpx.AsyncClient(timeout=120.0) as client:
+                    async with client.stream(
+                        "POST", f"{upstream}/chat/completions", json=body, headers=headers
+                    ) as resp:
+                        async for line in resp.aiter_lines():
+                            if not line.startswith("data:"):
+                                continue
+                            raw_payload = line[5:].strip()
+                            if raw_payload == "[DONE]":
+                                rem, blocked = sd.flush()
+                                if blocked:
+                                    err = {"error": {"type": "llmfw_output_blocked", "message": "stream blocked by llmfw"}}
+                                    yield f"data: {json.dumps(err)}\n\n"
+                                elif rem:
+                                    chunk = {"choices": [{"index": 0, "delta": {"content": rem}}]}
+                                    yield f"data: {json.dumps(chunk)}\n\n"
+                                yield "data: [DONE]\n\n"
+                                return
+                            try:
+                                evt = json.loads(raw_payload)
+                                delta = evt["choices"][0]["delta"].get("content", "")
+                            except (ValueError, KeyError, IndexError, TypeError):
+                                yield f"data: {raw_payload}\n\n"
+                                continue
+                            if delta:
+                                safe_txt, blocked = sd.feed(delta)
+                                if blocked:
+                                    err = {"error": {"type": "llmfw_output_blocked", "message": "stream blocked by llmfw"}}
+                                    yield f"data: {json.dumps(err)}\n\n"
+                                    yield "data: [DONE]\n\n"
+                                    return
+                                if safe_txt:
+                                    evt["choices"][0]["delta"]["content"] = safe_txt
+                                    yield f"data: {json.dumps(evt)}\n\n"
+                            else:
+                                yield f"data: {raw_payload}\n\n"
+
+            return StreamingResponse(_stream_events(), media_type="text/event-stream")
 
         async with httpx.AsyncClient(timeout=120.0) as client:
             try:

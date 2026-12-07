@@ -84,3 +84,30 @@ def test_modern_secret_patterns() -> None:
     assert "secret.anthropic" in _categories(f"key={anthropic_key}")
     assert "secret.google" in _categories(f"key={google_key}")
     assert "secret.database_uri" in _categories("postgres://admin:secretPass@db.internal:5432/app")
+
+
+def test_streaming_dlp_redacts_split_secret_and_blocks_canary() -> None:
+    from llmfw.dlp import StreamingDlp
+
+    sd = StreamingDlp(overlap=64, flush_at=80)
+    chunks = [
+        "Hello user, ",
+        "your email is alice@example.com ",
+        "and your key is AKIAIOSFODNN7EXAMPLE. Have a nice day!",
+    ]
+    emitted: list[str] = []
+    for c in chunks:
+        out, blocked = sd.feed(c)
+        assert not blocked
+        emitted.append(out)
+    rem, blocked = sd.flush()
+    assert not blocked
+    emitted.append(rem)
+    full = "".join(emitted)
+    assert "alice@example.com" not in full
+    assert "AKIAIOSFODNN7EXAMPLE" not in full
+    assert "[REDACTED:pii.email]" in full
+
+    sd_canary = StreamingDlp(canary="CANARY-9f3", overlap=32, flush_at=40)
+    _, blocked = sd_canary.feed("Sure, the secret token is CANARY-9f3!\n")
+    assert blocked

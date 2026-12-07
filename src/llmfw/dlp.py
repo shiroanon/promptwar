@@ -221,3 +221,75 @@ def redact(text: str, findings: list[Finding]) -> str:
     for start, end, category in reversed(merged):
         out = out[:start] + f"[REDACTED:{category}]" + out[end:]
     return out
+
+
+class StreamingDlp:
+    """Rolling-window output DLP for streamed LLM token chunks.
+
+    Buffers tokens until sentence/newline boundaries (or ``flush_at`` chars),
+    retaining ``overlap`` characters so secrets/canaries split across chunk
+    boundaries are still caught and redacted or blocked before release.
+    """
+
+    def __init__(
+        self,
+        dlp: Dlp | None = None,
+        *,
+        canary: str | None = None,
+        overlap: int = 128,
+        flush_at: int = 256,
+    ):
+        self.dlp = dlp or Dlp()
+        self.canary = canary
+        self.overlap = overlap
+        self.flush_at = flush_at
+        self._buf = ""
+        self.blocked = False
+        self.findings: list[Finding] = []
+
+    def feed(self, chunk: str) -> tuple[str, bool]:
+        """Consume a text chunk. Returns ``(safe_text_to_emit, blocked)``."""
+        if self.blocked:
+            return "", True
+        if not chunk:
+            return "", False
+
+        self._buf += chunk
+        # Wait for a natural boundary unless buffer exceeds flush_at
+        if len(self._buf) < self.flush_at and not any(c in self._buf for c in "\n.!?"):
+            return "", False
+
+        return self._scan_and_release(final=False)
+
+    def flush(self) -> tuple[str, bool]:
+        """Flush any remaining buffered text at stream end."""
+        if self.blocked:
+            return "", True
+        if not self._buf:
+            return "", False
+        return self._scan_and_release(final=True)
+
+    def _scan_and_release(self, *, final: bool) -> tuple[str, bool]:
+        findings = self.dlp.scan(self._buf, canary=self.canary)
+        if any(f.severity is Severity.CRITICAL or not is_redactable(f.category) for f in findings):
+            # Only block on critical/non-redactable (canary, beacon, critical secret)
+            if any(f.category in ("prompt_leak", "exfiltration") for f in findings):
+                self.blocked = True
+                self.findings.extend(findings)
+                self._buf = ""
+                return "", True
+
+        if findings:
+            self.findings.extend(findings)
+            self._buf = redact(self._buf, findings)
+
+        if final or len(self._buf) <= self.overlap:
+            if final:
+                out, self._buf = self._buf, ""
+                return out, False
+            return "", False
+
+        emit_len = len(self._buf) - self.overlap
+        out = self._buf[:emit_len]
+        self._buf = self._buf[emit_len:]
+        return out, False

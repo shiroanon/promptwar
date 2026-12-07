@@ -57,8 +57,8 @@ def test_ui_and_scan_endpoints(client: TestClient) -> None:
     assert "[REDACTED:pii.email]" in out.json()["sanitized_text"]
 
 
-def test_streaming_returns_501(client: TestClient) -> None:
+def test_streaming_without_upstream_returns_502(client: TestClient) -> None:
     body = {"messages": [{"role": "user", "content": "hi"}], "stream": True}
     response = client.post("/v1/chat/completions", json=body)
-    assert response.status_code == 501
-    assert response.json()["error"]["type"] == "llmfw_streaming_unsupported"
+    assert response.status_code == 502
+    assert response.json()["error"]["type"] == "llmfw_config"

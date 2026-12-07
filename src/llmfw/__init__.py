@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from .core import Firewall, FirewallBlocked
 from .decision_model import DecisionModel
-from .dlp import Dlp
+from .dlp import Dlp, StreamingDlp
 from .flow import SessionGuard, TaintState
 from .policy import PROFILES, Policy
 from .types import Action, Decision, Finding, Severity
@@ -23,6 +23,7 @@ __all__ = [
     "Policy",
     "SessionGuard",
     "Severity",
+    "StreamingDlp",
     "TaintState",
     "__version__",
 ]

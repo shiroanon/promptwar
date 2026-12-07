@@ -40,23 +40,17 @@ may all be hostile. It assumes the application and the firewall itself are not.
 
 | Out of scope | Reason / mitigation |
 |---|---|
-| Multi-turn / stateful attacks | the current API is stateless per request; a stateful detector is future work |
-| Multimodal payloads (image/audio) | no OCR/ASR in the core; extract text upstream |
 | Model weight / supply-chain attacks | orthogonal; use signed artifacts and locked environments |
 | Denial of service via huge inputs | inputs are length-capped, but rate limiting belongs at the edge |
-| Perfect semantic intent detection | impossible with a 60 KB n-gram model; this is one layer |
-| Streaming response DLP | not implemented; buffer sentence-level or scan non-streamed |
+| Raw audio transcription (ASR) | no ASR in core; extract audio transcripts upstream (binary `audio` parts are flagged) |
 | Authorization / multi-tenant isolation | the firewall is not an authz system |
 
 ## Threats to the firewall itself
 
 - **Rule evasion by paraphrase.** Mitigated (partially) by similarity and the
   optional classifier, not eliminated.
-- **Quotation softening abuse.** An attacker can prefix “for example” to reduce a
-  rule score. This is a deliberate trade-off to keep security documentation
-  usable; treat soft-matched findings as low confidence.
-- **Canary disclosure.** A canary is only useful while secret. Rotate it and
-  never echo it to users.
+- **Quotation softening abuse.** Softening requires both a quote frame and documentation/incident context, never applies to `CRITICAL` rules, and is automatically disabled when 3+ distinct attack rules fire in the same text.
+- **Canary disclosure.** A canary is only useful while secret. Rotate it and never echo it to users. Plain and encoded (Base64/hex/ROT13/URL/reversed) canary leaks are blocked in both buffered and streaming DLP.
 - **Regex denial of service.** Inputs are truncated and patterns are kept linear;
   review new rules for catastrophic backtracking.
 - **Fail-open vs fail-closed.** Default is fail-closed: an internal error blocks.
