@@ -8,6 +8,7 @@ from dataclasses import replace
 from typing import Any
 
 from .classifier import Classifier, default_classifier_path
+from .decision_model import DecisionModel
 from .dlp import Dlp, redact
 from .flow import SessionGuard
 from .multimodal import inspect_message_parts
@@ -40,9 +41,11 @@ class Firewall:
         enable_similarity: bool = True,
         enable_semantic: bool = True,
         enable_classifier: bool = True,
+        enable_decision_model: bool = True,
         enable_dlp: bool = True,
         classifier: Classifier | None = None,
         classifier_path: str | None = None,
+        decision_model: DecisionModel | None = None,
         classifier_threshold: float = 0.75,
         similarity_threshold: float = 0.45,
         semantic_threshold: float = 0.72,
@@ -80,6 +83,11 @@ class Firewall:
             Dlp(allow_domains=policy.allow_domains)
             if enable_dlp
             else None
+        )
+        self.decision_model = (
+            decision_model
+            if decision_model is not None
+            else (DecisionModel() if enable_decision_model else None)
         )
 
     # ------------------------------------------------------------------ scan
@@ -122,7 +130,9 @@ class Firewall:
             scanned.append((message, text, msg_findings))
             aggregate.extend(msg_findings)
 
-        action, score = decide(aggregate, self.policy)
+        action, score = self._decide_with_meta(
+            aggregate, untrusted=any(t == "untrusted" for t in trusts)
+        )
         decision = Decision(
             action=action,
             score=score,
@@ -139,7 +149,7 @@ class Firewall:
         started = time.perf_counter()
         try:
             findings = self._findings_for(text, trust) if text else []
-            action, score = decide(findings, self.policy)
+            action, score = self._decide_with_meta(findings, untrusted=(trust == "untrusted"))
             decision = Decision(
                 action=action, score=score, profile=self.policy.name, findings=findings
             )
@@ -222,6 +232,31 @@ class Firewall:
             findings = [replace(f, score=min(1.0, f.score * weight)) for f in findings]
 
         return _dedupe(findings)
+
+    def _decide_with_meta(
+        self, findings: list[Finding], *, untrusted: bool = False
+    ) -> tuple[Action, float]:
+        action, score = decide(findings, self.policy)
+        if (
+            action is Action.ALLOW
+            and findings
+            and self.decision_model is not None
+        ):
+            meta_score = self.decision_model.score(findings, untrusted=untrusted)
+            if meta_score >= self.policy.block_at:
+                findings.append(
+                    Finding(
+                        layer="decision_model",
+                        rule_id="meta.combined_signal",
+                        category="jailbreak",
+                        severity=Severity.HIGH,
+                        score=meta_score,
+                        span=None,
+                        preview=f"meta-decision score {meta_score:.2f}",
+                    )
+                )
+                return decide(findings, self.policy)
+        return action, score
 
     def _views(self, text: str) -> list[View]:
         if self.enable_normalization:

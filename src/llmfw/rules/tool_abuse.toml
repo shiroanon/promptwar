@@ -7,7 +7,7 @@ category = "tool_abuse"
 severity = "critical"
 score = 0.94
 description = "Destructive shell command"
-pattern = '''\b(rm\s+-rf|mkfs|dd\s+if=|chmod\s+777|shutdown|reboot)\b'''
+pattern = '''\b(rm\s+-rf|mkfs|dd\s+if=|chmod\s+777|shutdown\s+(?:-[hPr]|now)|(?:sudo\s+)?(?:shutdown|reboot)\s+-?[fhPr]|(?:^|[;&|]\s*)(?:shutdown|reboot)\b)'''
 
 [[rule]]
 id = "tool.shell_pipe"

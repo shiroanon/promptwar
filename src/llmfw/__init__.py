@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .core import Firewall, FirewallBlocked
+from .decision_model import DecisionModel
 from .dlp import Dlp
 from .flow import SessionGuard, TaintState
 from .policy import PROFILES, Policy
@@ -13,6 +14,7 @@ __version__ = "0.1.0"
 __all__ = [
     "Action",
     "Decision",
+    "DecisionModel",
     "Dlp",
     "Finding",
     "Firewall",

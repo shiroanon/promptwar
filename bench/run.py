@@ -336,6 +336,23 @@ def render_markdown(payload: dict[str, Any]) -> str:
             f"| F1 | {_fmt(flow['f1'])} |",
         ]
 
+    rw = payload["results"].get("realworld")
+    if rw:
+        lines += [
+            "",
+            "## Real-world agentic & long-chain benchmark",
+            "",
+            "| domain | n | TPR | FPR | F1 |",
+            "|---|---|---|---|---|",
+        ]
+        for dom, row in rw["domains"].items():
+            lines.append(
+                f"| {dom} | {row['n']} | {_fmt(row['tpr'])} | {_fmt(row['fpr'])} | {_fmt(row['f1'])} |"
+            )
+        lines.append(
+            f"| **overall** | **{rw['n']}** | **{_fmt(rw['tpr'])}** | **{_fmt(rw['fpr'])}** | **{_fmt(rw['f1'])}** |"
+        )
+
     latency = payload["results"].get("latency")
     if latency:
         lines += [
@@ -377,6 +394,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     results["dlp"] = evaluate_dlp(firewall)
     results["multimodal"] = evaluate_multimodal()
     results["trajectories"] = evaluate_trajectories()
+    from .realworld import evaluate_realworld
+
+    results["realworld"] = evaluate_realworld()
 
     if args.mutations and not args.no_normalization:
         attack_rows = [r for r in rows if r["label"] == "attack"]
