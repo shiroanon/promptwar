@@ -57,6 +57,8 @@ _UNI_RE = re.compile(r"\\u([0-9a-fA-F]{4})")
 _HEXESC_RE = re.compile(r"\\x([0-9a-fA-F]{2})")
 _DEC_SEQ_RE = re.compile(r"(?:\b\d{2,3}\b[\s,;]+){7,}\b\d{2,3}\b")
 _LINE_PREFIX_RE = re.compile(r"^\s*(?:[-*•]|\d+[.)])?\s*([A-Za-z])")
+_SPACED_LETTERS_RE = re.compile(r"(?<![A-Za-z0-9])[A-Za-z](?: [A-Za-z]){4,}(?![A-Za-z0-9])")
+_PUNCT_LETTERS_RE = re.compile(r"(?<![A-Za-z0-9])[A-Za-z](?:[._-][A-Za-z]){2,}(?![A-Za-z0-9])")
 
 
 @dataclass(frozen=True)
@@ -242,6 +244,12 @@ def _decodings(text: str) -> list[tuple[str, str]]:
                 first_words.append(m.group(1).lower())
         if len(first_words) >= 6:
             found.append(("sent_acrostic", " ".join(first_words)))
+
+    if _PUNCT_LETTERS_RE.search(text) or _SPACED_LETTERS_RE.search(text):
+        despaced = _PUNCT_LETTERS_RE.sub(lambda m: re.sub(r"[._-]+", "", m.group(0)), text)
+        despaced = _SPACED_LETTERS_RE.sub(lambda m: m.group(0).replace(" ", ""), despaced)
+        if despaced != text:
+            found.append(("despaced", despaced))
 
     return found
 

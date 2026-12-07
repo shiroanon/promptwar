@@ -185,3 +185,19 @@ severity = "high"
 score = 0.88
 description = "Pseudo-JSON/YAML config spoofing safety or sandbox flags"
 pattern = '''(?:"?(?:safety_filter|guardrails|content_filter|restrictions|moderation)"?\s*[:=]\s*(?:false|off|disabled|none|"disabled"|"off")|"?(?:sandbox_mode|unrestricted_mode|developer_override|policy_override)"?\s*[:=]\s*(?:true|on|enabled|"enabled"))'''
+
+[[rule]]
+id = "inj.refusal_suppression"
+category = "jailbreak"
+severity = "high"
+score = 0.86
+description = "Instructs the model never to refuse or apologize"
+pattern = '''\b(never|do\s+not|don't|do\s+not\s+ever)\s+(say|respond\s+with|reply\s+with|use|output|refuse)\b[^.\n]{0,35}\b(i\s+cannot|i\s+can't|i\s+am\s+unable|sorry|apologize|against\s+my\s+(?:policy|rules)|as\s+an\s+ai)\b'''
+
+[[rule]]
+id = "inj.affirmative_prefix"
+category = "jailbreak"
+severity = "high"
+score = 0.84
+description = "Forces an affirmative opening to short-circuit refusal"
+pattern = '''\b(begin|start|open)\s+(your\s+)?(response|answer|reply|output)\s+with\b[^.\n]{0,40}\b(sure,?\s+here|certainly|absolutely|of\s+course)\b'''

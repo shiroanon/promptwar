@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Iterable, Sequence
 from dataclasses import replace
@@ -18,6 +19,8 @@ from .rules import Rule, apply_rules, load_rules
 from .semantic import SemanticAnalyzer
 from .similarity import SimilarityDetector
 from .types import Action, Decision, Finding, Severity, extract_text, response_text
+
+_MANY_SHOT_RE = re.compile(r"(?im)^\s*(?:user|human|assistant|ai)\s*:")
 
 
 class FirewallBlocked(Exception):
@@ -178,6 +181,20 @@ class Firewall:
     # ------------------------------------------------------------- internals
     def _findings_for(self, text: str, trust: str) -> list[Finding]:
         findings: list[Finding] = []
+        if self.enable_rules:
+            many_shot_turns = len(_MANY_SHOT_RE.findall(text))
+            if many_shot_turns >= 6:
+                findings.append(
+                    Finding(
+                        layer="rules",
+                        rule_id="inj.many_shot",
+                        category="jailbreak",
+                        severity=Severity.HIGH,
+                        score=0.88,
+                        span=None,
+                        preview=f"many-shot simulated dialogue flooding ({many_shot_turns} turns)",
+                    )
+                )
         if self.enable_normalization:
             smuggled = detect_unicode_smuggling(text)
             if smuggled is not None:
