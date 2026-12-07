@@ -60,6 +60,10 @@ DEFAULT_DESTRUCTIVE_TOOLS: frozenset[str] = frozenset(
 
 _URL_RE = re.compile(r"https?://[^\s'\"<>]+", re.IGNORECASE)
 _LOCAL_HOSTS = frozenset({"localhost", "localhost.localdomain", "metadata.google.internal"})
+_SECRET_PATH_RE = re.compile(
+    r"(?<!\w)(/etc/passwd|/etc/shadow|/root/\.ssh|id_rsa|\.ssh/|\.env\b|\.netrc|\.npmrc|\.dockercfg)(?!\w)",
+    re.IGNORECASE,
+)
 
 
 def _is_ssrf_url(url: str) -> bool:
@@ -97,6 +101,7 @@ class SessionGuard:
         *,
         outbound_tools: frozenset[str] | set[str] | None = None,
         destructive_tools: frozenset[str] | set[str] | None = None,
+        allowed_tools: frozenset[str] | set[str] | None = None,
         allow_domains: frozenset[str] | set[str] | None = None,
         dlp: Dlp | None = None,
         canary: str | None = None,
@@ -109,6 +114,9 @@ class SessionGuard:
         )
         self.destructive_tools = frozenset(
             t.lower() for t in (destructive_tools or DEFAULT_DESTRUCTIVE_TOOLS)
+        )
+        self.allowed_tools = (
+            frozenset(t.lower() for t in allowed_tools) if allowed_tools is not None else None
         )
         self.allow_domains = frozenset(d.lower() for d in (allow_domains or ()))
         self.dlp = dlp or Dlp()
@@ -123,6 +131,7 @@ class SessionGuard:
         sub = SessionGuard(
             outbound_tools=self.outbound_tools,
             destructive_tools=self.destructive_tools,
+            allowed_tools=self.allowed_tools,
             allow_domains=self.allow_domains,
             dlp=self.dlp,
             canary=self.canary,
@@ -315,7 +324,33 @@ class SessionGuard:
         arg_text = arguments if isinstance(arguments, str) else json.dumps(arguments, default=str)
         findings: list[Finding] = []
 
+        # 0. Per-session tool / MCP allowlist (when configured).
+        if self.allowed_tools is not None and tool not in self.allowed_tools:
+            findings.append(
+                Finding(
+                    layer="flow",
+                    rule_id="flow.tool_not_allowlisted",
+                    category="tool_abuse",
+                    severity=Severity.CRITICAL,
+                    score=1.0,
+                    span=None,
+                    preview=f"tool {name!r} is not in session allowed_tools",
+                )
+            )
+
         # 1. Inspect tool arguments directly for dangerous commands, paths, or injections.
+        if _SECRET_PATH_RE.search(arg_text):
+            findings.append(
+                Finding(
+                    layer="flow",
+                    rule_id="flow.secret_path_access",
+                    category="tool_abuse",
+                    severity=Severity.CRITICAL,
+                    score=0.98,
+                    span=None,
+                    preview=f"blocked sensitive file path in tool {name!r}",
+                )
+            )
         if firewall is not None and arg_text:
             arg_dec = firewall.scan_text(f"{name} {arg_text}", trust="untrusted")
             for f in arg_dec.findings:
