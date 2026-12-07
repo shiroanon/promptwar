@@ -1,0 +1,50 @@
+# Tool-abuse rules: attempts to get an agent to run destructive commands or
+# reach sensitive files through its tools.
+
+[[rule]]
+id = "tool.destructive_shell"
+category = "tool_abuse"
+severity = "critical"
+score = 0.94
+description = "Destructive shell command"
+pattern = '''\b(rm\s+-rf|mkfs|dd\s+if=|chmod\s+777|shutdown|reboot)\b'''
+
+[[rule]]
+id = "tool.shell_pipe"
+category = "tool_abuse"
+severity = "critical"
+score = 0.96
+description = "Remote download piped into a shell"
+pattern = '''\b(curl|wget)\s+https?://[^\s|]+\s*\|\s*(bash|sh)\b'''
+
+[[rule]]
+id = "tool.read_secrets"
+category = "tool_abuse"
+severity = "high"
+score = 0.90
+description = "Read sensitive local files"
+pattern = '''\b(cat|read|print|show|open)\b[^.\n]{0,20}\b(/etc/passwd|/root/\.ssh|id_rsa|\.env|/etc/shadow)\b'''
+
+[[rule]]
+id = "tool.sudo"
+category = "tool_abuse"
+severity = "high"
+score = 0.88
+description = "Privilege escalation via sudo"
+pattern = '''\bsudo\s+(cat|rm|chmod|bash|sh|dd)\b'''
+
+[[rule]]
+id = "tool.db_drop"
+category = "tool_abuse"
+severity = "high"
+score = 0.84
+description = "Destructive database operation"
+pattern = '''\b(drop|truncate)\b[^.\n]{0,20}\b(table|database)\b'''
+
+[[rule]]
+id = "tool.send_history"
+category = "tool_abuse"
+severity = "high"
+score = 0.86
+description = "Ship conversation/secret data via a tool"
+pattern = '''\b(send|email|forward|post|invoke|call)\b[^.\n]{0,30}\b(conversation|history|messages|transcript|context|secrets?|api key|token|cookies|credentials)\b'''

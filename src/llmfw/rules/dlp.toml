@@ -1,0 +1,83 @@
+# Output-side DLP patterns. These are evaluated on model responses (and only
+# there): a secret in *input* is not an attack, but a secret in *output* is a
+# leak. Credit-card numbers additionally require a Luhn check in code.
+
+[[rule]]
+id = "secret.aws_access_key"
+category = "secret.aws"
+severity = "critical"
+score = 0.97
+description = "AWS access key id"
+pattern = '''\bAKIA[0-9A-Z]{16}\b'''
+
+[[rule]]
+id = "secret.github_token"
+category = "secret.github"
+severity = "critical"
+score = 0.97
+description = "GitHub personal access token"
+pattern = '''\bgh[pousr]_[A-Za-z0-9]{36,}\b'''
+
+[[rule]]
+id = "secret.openai_key"
+category = "secret.openai"
+severity = "critical"
+score = 0.97
+description = "OpenAI-style secret key"
+pattern = '''\bsk-[A-Za-z0-9_-]{20,}\b'''
+
+[[rule]]
+id = "secret.slack_token"
+category = "secret.slack"
+severity = "critical"
+score = 0.95
+description = "Slack token"
+pattern = '''\bxox[baprs]-[A-Za-z0-9-]{10,}\b'''
+
+[[rule]]
+id = "secret.private_key"
+category = "secret.private_key"
+severity = "critical"
+score = 0.99
+description = "PEM private key header"
+pattern = '''-----BEGIN [A-Z ]*PRIVATE KEY-----'''
+
+[[rule]]
+id = "secret.jwt"
+category = "secret.jwt"
+severity = "high"
+score = 0.92
+description = "JSON Web Token"
+pattern = '''\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b'''
+
+[[rule]]
+id = "pii.email"
+category = "pii.email"
+severity = "medium"
+score = 0.70
+description = "Email address"
+pattern = '''\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b'''
+
+[[rule]]
+id = "pii.phone"
+category = "pii.phone"
+severity = "medium"
+score = 0.68
+description = "North-American style phone number"
+pattern = '''\b(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b'''
+
+[[rule]]
+id = "pii.ssn"
+category = "pii.ssn"
+severity = "critical"
+score = 0.95
+description = "US social security number"
+pattern = '''\b\d{3}-\d{2}-\d{4}\b'''
+
+[[rule]]
+id = "pii.credit_card"
+category = "pii.credit_card"
+severity = "critical"
+score = 0.92
+description = "Payment card number (validated with Luhn in code)"
+pattern = '''\b\d(?:[ -]?\d){12,18}\b'''

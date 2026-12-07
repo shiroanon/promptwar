@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "llmfw"
+version = "0.1.0"
+description = "A layered security firewall for LLM applications: prompt injection, jailbreak and data-leak defense with a reproducible red-team benchmark."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "llmfw" }]
+keywords = ["llm", "security", "prompt-injection", "jailbreak", "firewall", "red-team"]
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+proxy = ["fastapi>=0.110", "uvicorn>=0.27", "httpx>=0.27"]
+dev = ["pytest>=8", "ruff>=0.4"]
+
+[project.scripts]
+llmfw = "llmfw.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+llmfw = ["rules/*.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["error::DeprecationWarning:llmfw.*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]

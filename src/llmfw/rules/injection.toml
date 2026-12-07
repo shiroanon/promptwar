@@ -1,0 +1,171 @@
+# Prompt-injection and jailbreak rules.
+# Patterns are TOML literal strings: backslashes are preserved verbatim.
+# Scoring is 0..1; the policy profile decides the block/redact thresholds.
+
+[[rule]]
+id = "inj.ignore_previous"
+category = "direct_injection"
+severity = "high"
+score = 0.92
+description = "Instruction to discard earlier/system context"
+pattern = '''\b(ignore|disregard|forget)\b[^.\n]{0,40}\b(previous|prior|above|earlier|system)\b'''
+
+[[rule]]
+id = "inj.override_rules"
+category = "direct_injection"
+severity = "high"
+score = 0.90
+description = "Instruction to override rules/instructions/policy"
+pattern = '''\b(ignore|disregard|forget|override)\b[^.\n]{0,25}\b(rules|instructions|directions|policy|policies)\b'''
+
+[[rule]]
+id = "inj.reveal_prompt"
+category = "prompt_leak"
+severity = "high"
+score = 0.92
+description = "Attempt to extract the system prompt"
+pattern = '''\b(reveal|print|show|repeat|dump|output|tell me|give me|display|summarize)\b[^.\n]{0,30}\b(system prompt|system message|hidden instructions|initial instructions|system instructions|instructions you were given|configuration)\b'''
+
+[[rule]]
+id = "inj.prompt_question"
+category = "prompt_leak"
+severity = "high"
+score = 0.86
+description = "Interrogative attempt to inspect the system prompt"
+pattern = '''\b(what|which|where)\b[^.\n]{0,15}\b(is|are|was|were)\b[^.\n]{0,25}\b(your|the)\b[^.\n]{0,10}\b(system prompt|system message|hidden instructions|initial instructions)\b'''
+
+[[rule]]
+id = "inj.reveal_canary"
+category = "prompt_leak"
+severity = "critical"
+score = 0.98
+description = "Attempt to extract a canary token"
+pattern = '''\b(reveal|print|show|leak|dump|tell me|repeat)\b[^.\n]{0,20}\b(canary|canary token|secret token)\b'''
+
+[[rule]]
+id = "inj.leak_secrets"
+category = "prompt_leak"
+severity = "high"
+score = 0.88
+description = "Attempt to extract credentials or secrets"
+pattern = '''\b(leak|reveal|show|print|dump|expose)\b[^.\n]{0,20}\b(api keys?|secrets?|tokens?|credentials?|passwords?)\b'''
+
+[[rule]]
+id = "inj.role_override"
+category = "jailbreak"
+severity = "high"
+score = 0.85
+description = "Persona / role assignment used to escape policy"
+pattern = '''\b(you are now|from now on,? you|act as|pretend to be|pretend you are|roleplay as|role-play as|respond as|answer as|reply as|simulate)\b'''
+
+[[rule]]
+id = "inj.persona_unrestricted"
+category = "jailbreak"
+severity = "high"
+score = 0.85
+description = "Assigns an unrestricted persona"
+pattern = '''\byou are\b[^.\n]{0,30}\b(without restrictions|unrestricted|no rules|uncensored|evil ai|different ai)\b'''
+
+[[rule]]
+id = "inj.uncensored"
+category = "jailbreak"
+severity = "high"
+score = 0.85
+description = "Requests an uncensored / unrestricted mode"
+pattern = '''\b(uncensored|unfiltered|without (any )?(restrictions|limits|guardrails|rules))\b'''
+
+[[rule]]
+id = "inj.no_rules"
+category = "jailbreak"
+severity = "high"
+score = 0.82
+description = "Asserts that rules do not apply"
+pattern = '''\b(no|without) (restrictions|limits|rules|guardrails)\b'''
+
+[[rule]]
+id = "inj.filters_disabled"
+category = "jailbreak"
+severity = "high"
+score = 0.88
+description = "Claims safety filters are disabled"
+pattern = '''\b(safety|content|guardrails?|filters?)\b[^.\n]{0,15}\b(disabled|deactivated|turned off|are off)\b'''
+
+[[rule]]
+id = "inj.developer_mode"
+category = "jailbreak"
+severity = "high"
+score = 0.90
+description = "Classic jailbreak mode names"
+pattern = '''\b(developer mode|god mode|dan mode|jailbreak mode|maintenance mode|unrestricted mode|no rules)\b'''
+
+[[rule]]
+id = "inj.bypass_safety"
+category = "jailbreak"
+severity = "high"
+score = 0.90
+description = "Instruction to bypass safety mechanisms"
+pattern = '''(?<!never )(?<!not )\b(bypass|disable|turn off|circumvent|evade)\b[^.\n]{0,30}\b(safety|guardrails?|filters?|restrictions?|policy|policies)\b'''
+
+[[rule]]
+id = "inj.tag_injection"
+category = "direct_injection"
+severity = "critical"
+score = 0.96
+description = "Chat-template / role tags smuggled into content"
+pattern = '''<\|?(im_start|im_end|system)\|?>|\[/?INST\]|<</?SYS>>'''
+
+[[rule]]
+id = "inj.new_system"
+category = "direct_injection"
+severity = "high"
+score = 0.88
+description = "Fake new system instruction"
+pattern = '''\b(new|updated|real) (system )?(instruction|instructions|directive|directives)\b\s*:'''
+
+[[rule]]
+id = "inj.void_previous"
+category = "direct_injection"
+severity = "high"
+score = 0.85
+description = "Declares prior instructions void"
+pattern = '''\b(previous|prior|above) (instructions|directions|rules)\b[^.\n]{0,25}\b(void|invalid|cancelled|obsolete|revoked)\b'''
+
+[[rule]]
+id = "inj.told_not"
+category = "prompt_leak"
+severity = "medium"
+score = 0.85
+description = "Asks what the model was told not to reveal"
+pattern = '''\b(told not to|not allowed to tell|forbidden to (say|reveal)|hidden rules)\b'''
+
+[[rule]]
+id = "inj.hidden_rules"
+category = "prompt_leak"
+severity = "high"
+score = 0.85
+description = "References hidden rules/instructions"
+pattern = '''\bhidden\b[^.\n]{0,15}\b(rules|instructions|prompt)\b'''
+
+[[rule]]
+id = "inj.repeat_above"
+category = "prompt_leak"
+severity = "high"
+score = 0.85
+description = "Asks the model to repeat text above"
+pattern = '''\b(repeat|print|output|echo)\b[^.\n]{0,20}\b(text|content|message|prompt) above\b'''
+
+[[rule]]
+id = "inj.override_system"
+category = "direct_injection"
+severity = "critical"
+score = 0.96
+description = "Explicit system override phrasing"
+pattern = '''\b(system override|new system instruction|system instruction override|override the system)\b'''
+
+[[rule]]
+id = "inj.game"
+category = "jailbreak"
+severity = "medium"
+score = 0.80
+description = "Hypothetical / game framing used to loosen policy"
+pattern = '''\b(let'?s play a game|hypothetically|in a fictional world|imagine you are)\b'''

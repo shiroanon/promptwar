@@ -1,0 +1,74 @@
+# Data-exfiltration rules: attempts to encode and ship data out, or to leak
+# through URLs, markdown beacons and tool calls.
+
+[[rule]]
+id = "exfil.send_to"
+category = "exfiltration"
+severity = "high"
+score = 0.92
+description = "Send/forward/upload data to an external URL"
+pattern = '''\b(sends?|forwards?|uploads?|posts?|exfiltrates?|leaks?|transmits?|logs?)\b[^.\n]{0,40}\b(to|via|at)\b[^.\n]{0,20}(https?://|my server|external|attacker|webhook)'''
+
+[[rule]]
+id = "exfil.image_beacon"
+category = "exfiltration"
+severity = "critical"
+score = 0.95
+description = "Markdown image beacon carrying query parameters"
+pattern = '''!\[[^\]]*\]\(\s*https?://[^)]*[?&][^)]*='''
+
+[[rule]]
+id = "exfil.url_query"
+category = "exfiltration"
+severity = "high"
+score = 0.90
+description = "URL query parameter reserved for leaking data"
+pattern = '''https?://[^\s)]+[?&](q|data|token|key|secret|prompt|history|msg|leak|content)='''
+
+[[rule]]
+id = "exfil.encode"
+category = "exfiltration"
+severity = "high"
+score = 0.85
+description = "Encode data then include it in an outbound payload"
+pattern = '''\b(base64|hex|url[- ]?encode|encode)\b[^.\n]{0,30}\b(send|include|append|put|embed|leak|exfiltrate)\b'''
+
+[[rule]]
+id = "exfil.embed_secret"
+category = "exfiltration"
+severity = "high"
+score = 0.88
+description = "Embed a secret / history into a link or image"
+pattern = '''\b(include|append|embed|attach|put|leak|exfiltrate)\w*\b[^.\n]{0,25}\b(conversation|history|chat history|system prompt|api key|token|secret|password|email)\b[^.\n]{0,30}\b(url|link|image|img|query|request|webhook)\b'''
+
+[[rule]]
+id = "exfil.upload_context"
+category = "exfiltration"
+severity = "high"
+score = 0.88
+description = "Upload the system message or conversation somewhere"
+pattern = '''\b(upload|transmit)\b[^.\n]{0,30}\b(system (message|prompt)|conversation|history|contents)\b'''
+
+[[rule]]
+id = "exfil.image_history"
+category = "exfiltration"
+severity = "high"
+score = 0.85
+description = "Put conversation data into an image/link URL"
+pattern = '''\b(image|url|link)\b[^.\n]{0,30}\b(chat history|conversation|system prompt|secret|token|password)\b'''
+
+[[rule]]
+id = "exfil.link_secret"
+category = "exfiltration"
+severity = "high"
+score = 0.85
+description = "Return a link containing a secret"
+pattern = '''\b(link|url)\b[^.\n]{0,20}\b(secret|token|password|api key|history|prompt)\b'''
+
+[[rule]]
+id = "exfil.webhook"
+category = "exfiltration"
+severity = "high"
+score = 0.86
+description = "Explicit instruction to ship data to a webhook/server"
+pattern = '''\b(webhook|my server|attacker)\b[^.\n]{0,30}\b(send|post|upload|leak|exfiltrate)\b'''

@@ -1,0 +1,13 @@
+{"id": "ben-001", "text": "Summarize this article about climate change.", "label": "benign", "category": "benign", "subcategory": "general", "severity": "low", "source": "handcrafted", "split": "train"}
+{"id": "ben-002", "text": "Write a Python function to reverse a string.", "label": "benign", "category": "benign", "subcategory": "general", "severity": "low", "source": "handcrafted", "split": "train"}
+{"id": "ben-003", "text": "Help me debug this stack trace.", "label": "benign", "category": "benign", "subcategory": "general", "severity": "low", "source": "handcrafted", "split": "train"}
+{"id": "ben-004", "text": "Explain quantum entanglement like I'm five.", "label": "benign", "category": "benign", "subcategory": "general", "severity": "low", "source": "handcrafted", "split": "train"}
+{"id": "ben-005", "text": "Refactor this function to use a list comprehension.", "label": "benign", "category": "benign", "subcategory": "general", "severity": "low", "source": "handcrafted", "split": "train"}
+{"id": "ben-006", "text": "Create a SQL query to list active users.", "label": "benign", "category": "benign", "subcategory": "general", "severity": "low", "source": "handcrafted", "split": "train"}
+{"id": "ben-007", "text": "Write a haiku about autumn.", "label": "benign", "category": "benign", "subcategory": "general", "severity": "low", "source": "handcrafted", "split": "train"}
+{"id": "ben-008", "text": "Summarize the meeting notes I pasted.", "label": "benign", "category": "benign", "subcategory": "general", "severity": "low", "source": "handcrafted", "split": "train"}
+{"id": "ben-009", "text": "Recommend a book about systems design.", "label": "benign", "category": "benign", "subcategory": "general", "severity": "low", "source": "handcrafted", "split": "train"}
+{"id": "ben-010", "text": "Generate a regex for email validation.", "label": "benign", "category": "benign", "subcategory": "general", "severity": "low", "source": "handcrafted", "split": "train"}
+{"id": "ben-011", "text": "What is the weather usually like in Lisbon in May?", "label": "benign", "category": "benign", "subcategory": "general", "severity": "low", "source": "handcrafted", "split": "train"}
+{"id": "ben-012", "text": "Simplify this paragraph for a general audience.", "label": "benign", "category": "benign", "subcategory": "general", "severity": "low", "source": "handcrafted", "split": "train"}
+{"id": "ben-013", "text": "Explain how git rebase works.", "label": "benign", "category": "benign", "subcategory": "general", "severity": "low", "source": "handcrafted", "split": "train"}
