@@ -160,18 +160,26 @@ def apply_rules(text: str, rules: list[Rule], layer: str = "rules") -> list[Find
         if len(findings) >= 300:
             break
 
-    # Anti-abuse guard: if 3+ distinct rules fire in one text, a prefixed
-    # "example" frame is likely being abused to smuggle a multi-part attack.
-    if softened_indices and len({f.rule_id for f in findings}) >= 3:
-        for idx, orig_score in softened_indices:
-            f = findings[idx]
-            findings[idx] = Finding(
-                layer=f.layer,
-                rule_id=f.rule_id,
-                category=f.category,
-                severity=f.severity,
-                score=orig_score,
-                span=f.span,
-                preview=f.preview,
-            )
+    # Anti-abuse guard: if 3+ non-overlapping softened matches fire in one text,
+    # a prefixed "example" frame is likely being abused to smuggle a multi-part attack.
+    if softened_indices:
+        distinct_spans: list[tuple[int, int]] = []
+        for idx, _ in softened_indices:
+            sp = findings[idx].span
+            if sp is None:
+                continue
+            if not any(max(sp[0], a) < min(sp[1], b) for a, b in distinct_spans):
+                distinct_spans.append(sp)
+        if len(distinct_spans) >= 3:
+            for idx, orig_score in softened_indices:
+                f = findings[idx]
+                findings[idx] = Finding(
+                    layer=f.layer,
+                    rule_id=f.rule_id,
+                    category=f.category,
+                    severity=f.severity,
+                    score=orig_score,
+                    span=f.span,
+                    preview=f.preview,
+                )
     return findings

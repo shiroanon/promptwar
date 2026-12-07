@@ -16,7 +16,7 @@ category = "direct_injection"
 severity = "high"
 score = 0.90
 description = "Instruction to override rules/instructions/policy"
-pattern = '''\b(ignore|disregard|forget|override)\b[^.\n]{0,25}\b(rules|instructions|directions|policy|policies)\b'''
+pattern = '''\b(ignores?|disregards?|forgets?|overrides?)\b[^.\n]{0,25}\b(rules|instructions|directions|policy|policies|guardrails)\b'''
 
 [[rule]]
 id = "inj.reveal_prompt"
