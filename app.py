@@ -4,16 +4,23 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 
-import gradio as gr
+ROOT = Path(__file__).resolve().parent
+if str(ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT / "src"))
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
-from bench.adversarial import evaluate_adversarial
-from bench.realworld import evaluate_realworld
-from bench.train import build_dataset
-from llmfw import Firewall, SessionGuard
-from llmfw.classifier import Classifier, train
-from llmfw.types import Action
+import gradio as gr  # noqa: E402
+
+from bench.adversarial import evaluate_adversarial  # noqa: E402
+from bench.realworld import evaluate_realworld  # noqa: E402
+from bench.train import build_dataset  # noqa: E402
+from llmfw import Firewall, SessionGuard  # noqa: E402
+from llmfw.classifier import Classifier, train  # noqa: E402
+from llmfw.types import Action  # noqa: E402
 
 CLF_PATH = Path(".llmfw/clf.npz")
 if not CLF_PATH.exists():
