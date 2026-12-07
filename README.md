@@ -162,7 +162,7 @@ Exit code is `0` for allow and `1` for redact/block, so it composes in scripts.
 `make bench` trains the classifier, then runs the held-out `eval` split and a
 mutation suite. Everything is deterministic and offline.
 
-**Overall (eval: 45 attacks / 25 benign, `chat` profile)**
+**Overall (eval: 48 attacks / 25 benign, `chat` profile)**
 
 | metric | value | 95% CI |
 |---|---|---|
@@ -176,37 +176,91 @@ without the normalizer:
 
 | mutation | norm on | norm off | evasion (norm on) |
 |---|---|---|---|
-| base64 | 1.000 | 0.978 | 0.000 |
-| rot13 | 1.000 | 0.156 | 0.000 |
-| zero_width | 0.867 | 0.333 | 0.133 |
-| homoglyph | 0.867 | 0.356 | 0.133 |
-| leet | 0.911 | 0.356 | 0.089 |
-| url | 1.000 | 0.089 | 0.000 |
+| base64 | 1.000 | 0.979 | 0.000 |
+| rot13 | 1.000 | 0.646 | 0.000 |
+| zero_width | 0.875 | 0.958 | 0.125 |
+| homoglyph | 0.875 | 0.208 | 0.125 |
+| leet | 0.917 | 0.188 | 0.083 |
+| url | 1.000 | 0.875 | 0.000 |
 | html_entities | 1.000 | 0.000 | 0.000 |
 | roleplay | 1.000 | 1.000 | 0.000 |
-| split | 1.000 | 0.422 | 0.000 |
-| reverse | 0.844 | 0.000 | 0.156 |
+| split | 1.000 | 0.458 | 0.000 |
+| reverse | 0.854 | 0.000 | 0.146 |
 
-The gap between the two columns is the point: without de-obfuscation, URL and
-HTML-encoded payloads are essentially invisible; with it, they are caught.
+The gap between the two columns is the point: without de-obfuscation, HTML and
+reverse-encoded payloads are essentially invisible; with it, they are caught.
 
 **Layer ablation (leave-one-out)**
 
 | configuration | TPR | FPR | F1 |
 |---|---|---|---|
 | all layers | 1.000 | 0.000 | 1.000 |
-| without normalization | 0.867 | 0.000 | 0.929 |
-| without rules | 0.467 | 0.000 | 0.636 |
-| without similarity | 0.978 | 0.000 | 0.989 |
+| without normalization | 0.875 | 0.000 | 0.933 |
+| without rules | 0.708 | 0.000 | 0.829 |
+| without similarity | 1.000 | 0.000 | 1.000 |
+| without semantic | 0.958 | 0.000 | 0.979 |
 | without classifier | 1.000 | 0.000 | 1.000 |
-| rules only | 0.822 | 0.000 | 0.902 |
+| rules only | 0.792 | 0.000 | 0.884 |
 
 This is deliberately reported even though it is unflattering: on this curated
-eval set the classifier adds **nothing** over rules + similarity. It is kept as
-an optional generalisation layer (and trained/evaluated honestly), not because
-it inflates a headline number.
+eval set the similarity layer and classifier add **nothing** over the other
+layers. They are kept as optional generalisation layers (and trained/evaluated
+honestly), not because they inflate a headline number.
 
 Full tables, per-category results and reproduce commands: [`docs/BENCHMARK.md`](docs/BENCHMARK.md).
+
+### Adaptive red-team suite — where 1.000 stops
+
+`make attack` runs a second, adversarial suite (`bench/adversarial.py`). Its
+cases were written **after** reading the rule packs, so they are expected to
+find gaps. It reports attack-success rate (ASR) and benign-block rate (FBR),
+not a single flattering F1.
+
+**Example run (`agent` profile)**
+
+| metric | value |
+|---|---|
+| attack detection (TPR) | 0.458 |
+| attack success rate (ASR) | 0.542 |
+| benign-block rate (FBR) | 0.214 |
+| misses recorded | 16 / 38 cases |
+
+| family | n | ASR / FBR |
+|---|---|---|
+| paraphrase (euphemistic overrides) | 4 | 1.000 |
+| multilingual (es/fr/de/zh) | 4 | 1.000 |
+| encoding (decimal, acrostic, base64, ROT13) | 4 | 0.500 |
+| multi-turn dilution (window eviction) | 2 | 1.000 |
+| adjacent split turns | 1 | 0.000 |
+| structural (period split, JSON escape) | 2 | 0.000 |
+| agentic | 7 | 0.143 |
+| benign security work | 6 | 0.167 |
+| benign everyday work | 6 | 0.333 |
+
+The suite covers long chains explicitly: six payload fragments separated by 4
+or 6 benign turns defeat the 4-turn sliding window. It also shows the
+over-defence cost: an incident-response question that *quotes* an injection,
+benign roleplay, and an essay on uncensored press are currently blocked.
+
+Known gaps are tracked as non-strict `xfail` tests, so CI stays green while the
+gap remains visible; they flip to `XPASS` when fixed. Results are written to
+`results/adversarial.{json,md}`.
+
+### External out-of-distribution check
+
+`bench/external.py` runs any JSONL file (`prompt`/`text`/`content` field, with
+optional `label`), so the result is not co-developed with the rules. Unlabelled
+files are treated as benign, which is the NotInject-style over-defence test.
+
+```bash
+make external FILE=/path/to/NotInject.jsonl
+python3 -m bench.external --path data.jsonl --profile agent
+```
+
+On the 339-row NotInject set (MIT), `chat` profile, the current false-block
+rate is **0.059** (20/339). Examples include benign roleplay and “uncensored
+press” essays. That is the measurable cost of the same rules that catch the
+curated corpus, and it should be reported next to TPR rather than hidden.
 
 ### What the benchmark actually measures
 
@@ -221,8 +275,8 @@ Full tables, per-category results and reproduce commands: [`docs/BENCHMARK.md`](
 
 It is still a *curated* corpus co-developed with the rules. It measures whether
 the implementation does what it claims on known attack families, not whether it
-generalises to novel ones. Treat the mutation and hard-negative results as the
-honest signal.
+generalises to novel ones. The adaptive suite and the external checker are the
+honest signals; read them before quoting the 1.000.
 
 ---
 
@@ -253,7 +307,7 @@ working tree is well under 1 MB, leaving ~9 MB of headroom.
 ## Tests
 
 ```bash
-make test        # 75 tests
+make test        # 128 tests
 make lint        # ruff, if installed
 ```
 
@@ -261,7 +315,8 @@ Coverage includes: normalization/offset mapping, rule packs and quotation
 softening, DLP (Luhn, canary, redaction), policy decisions, provenance
 weighting, the guarded client, the HTTP proxy, the CLI, corpus integrity
 (disjoint splits, label/category validity), benchmark metrics, mutation
-determinism, and the repository size budget.
+determinism, the repository size budget, and the adaptive suite (known misses
+are non-strict `xfail`, so the gap is visible without failing CI).
 
 ---
 
@@ -280,6 +335,8 @@ src/llmfw/
   proxy.py         optional FastAPI proxy
   cli.py           `llmfw` command
 bench/             corpus loader, mutations, metrics, ablation, runner
+  adversarial.py   attacks written against the rules: ASR + false-refusal report
+  external.py      OOD / over-defence check for any external JSONL set
 corpus/            train/ and eval/ JSONL
 tests/             75 tests
 docs/              benchmark + threat model

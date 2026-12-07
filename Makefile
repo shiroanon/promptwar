@@ -1,4 +1,4 @@
-.PHONY: install test lint train bench bench-quick size clean
+.PHONY: install test lint train bench bench-quick attack external size clean
 
 install:
 	python3 -m pip install -e ".[dev,proxy]"
@@ -17,6 +17,13 @@ bench: train
 
 bench-quick:
 	python3 -m bench.run --split eval --out results --no-classifier
+
+attack:
+	python3 -m bench.adversarial --out results
+
+external:
+	test -n "$(FILE)" || (echo "usage: make external FILE=/path/to/file.jsonl" && exit 1)
+	python3 -m bench.external --path "$(FILE)" --out results
 
 size:
 	bash scripts/check_size.sh
