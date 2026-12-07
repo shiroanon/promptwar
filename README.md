@@ -1,14 +1,3 @@
----
-title: PromptWar — LLM Security Firewall
-emoji: 🛡️
-colorFrom: blue
-colorTo: indigo
-sdk: gradio
-python_version: "3.12"
-app_file: app.py
-pinned: false
----
-
 # PromptWar (`llmfw`) — Layered Security Firewall for LLM Applications
 
 [![CI](https://github.com/shiroanon/promptwar/actions/workflows/ci.yml/badge.svg)](https://github.com/shiroanon/promptwar/actions/workflows/ci.yml)
