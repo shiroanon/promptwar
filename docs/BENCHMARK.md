@@ -79,6 +79,20 @@ The classifier is reported honestly: on this curated eval split it adds nothing
 over rules + similarity. It remains in the codebase as an optional
 generalisation layer and is trained only on the train split.
 
+## Latency
+
+Local, single core, including rules + similarity + classifier (no network):
+
+| percentile | time |
+|---|---|
+| p50 | 2.24 ms |
+| p95 | 4.23 ms |
+| p99 | 5.18 ms |
+| max (n=330) | 6.15 ms |
+
+Measured over five passes of the eval corpus on the development machine. The
+HTTP proxy adds one round-trip to the upstream model.
+
 ## Method
 
 - `corpus/train` and `corpus/eval` are disjoint (asserted by a test).
