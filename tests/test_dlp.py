@@ -79,6 +79,8 @@ def test_encoded_canary_leak_is_detected() -> None:
 
 
 def test_modern_secret_patterns() -> None:
-    assert "secret.anthropic" in _categories("key=sk-ant-api03-abcdefghijklmnopqrstuvwxyz123456")
-    assert "secret.google" in _categories("key=AIzaSyDaGmWKa4JsXZ-HjGw7ISLn_3namBGew1x")
+    anthropic_key = "sk-ant-" + "api03-" + "a" * 28
+    google_key = "AIza" + "0" * 35
+    assert "secret.anthropic" in _categories(f"key={anthropic_key}")
+    assert "secret.google" in _categories(f"key={google_key}")
     assert "secret.database_uri" in _categories("postgres://admin:secretPass@db.internal:5432/app")
