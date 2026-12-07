@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-DIM = 1 << 14
+DIM = 1 << 16
 NS = (3, 4, 5)
 DEFAULT_RELATIVE_PATH = Path(".llmfw") / "clf.npz"
 
@@ -27,6 +27,11 @@ def featurize(text: str, dim: int = DIM, ns: tuple[int, ...] = NS) -> np.ndarray
         for i in range(len(normalised) - n + 1):
             gram = normalised[i : i + n]
             x[zlib.crc32(gram.encode("utf-8")) % dim] += 1.0
+    words = normalised.split()
+    for i in range(len(words)):
+        x[zlib.crc32(f"w1:{words[i]}".encode()) % dim] += 1.5
+        if i + 1 < len(words):
+            x[zlib.crc32(f"w2:{words[i]} {words[i+1]}".encode()) % dim] += 2.0
     norm = float(np.linalg.norm(x))
     if norm > 0:
         x /= norm
