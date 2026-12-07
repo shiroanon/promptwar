@@ -282,18 +282,18 @@ class _GuardedCompletions:
         if messages is None:
             return self.completions.create(*args, **kwargs)
 
-        decision = self.firewall.scan(messages)
+        if self.session is not None:
+            decision = self.session.observe_turn(messages, self.firewall)
+        else:
+            decision = self.firewall.scan(messages)
         if decision.action is Action.BLOCK:
             raise FirewallBlocked(decision)
         if decision.action is Action.REDACT and decision.sanitized_messages is not None:
             kwargs["messages"] = decision.sanitized_messages
 
-        if self.session is not None:
-            self.session.observe_messages(messages)
-
         response = self.completions.create(*args, **kwargs)
         if self.session is not None:
-            tool_decision = self.session.check_response_tools(response)
+            tool_decision = self.session.check_response_tools(response, firewall=self.firewall)
             if tool_decision.action is Action.BLOCK:
                 raise FirewallBlocked(tool_decision)
 

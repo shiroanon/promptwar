@@ -1,20 +1,32 @@
-"""Deterministic Information-Flow Control (IFC) and taint tracking.
+"""Multi-turn risk tracking and surgical tool-call gating.
 
-Inspired by OpenAPPA's Agentic Permissions Policy Algebra (APPA): tracks
-session-level trust (``untrusted_in``) and sensitivity (``sensitive_in``)
-across turns and deterministically gates high-risk ``tool_calls`` outside the
-LLM loop, even when a paraphrased prompt injection evades text filters.
+Balances two goals:
+1. **Zero disruption to normal user work**: Reading benign docs/tool outputs
+   does not blindly break subsequent ``write_file`` or allowlisted API calls.
+2. **Immediate stop on danger + multi-step attack defense**:
+   - Inspects tool-call arguments for destructive commands, secret-file reads,
+     SSRF URLs, and secret/canary exfiltration the instant the agent emits them.
+   - Tracks cross-turn **split payloads** (sliding window) and **Crescendo
+     escalation** (decaying cumulative risk across turns).
+   - Supports strict OpenAPPA-style taint blocking when ``strict_taint=True``
+     or when untrusted input carried suspicious risk.
 """
 
 from __future__ import annotations
 
+import ipaddress
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
+from urllib.parse import urlparse
 
 from .dlp import Dlp, redact
 from .types import Action, Decision, Finding, Severity, extract_text
+
+if TYPE_CHECKING:
+    from .core import Firewall
 
 DEFAULT_OUTBOUND_TOOLS: frozenset[str] = frozenset(
     {
@@ -45,24 +57,48 @@ DEFAULT_DESTRUCTIVE_TOOLS: frozenset[str] = frozenset(
     }
 )
 
+_URL_RE = re.compile(r"https?://[^\s'\"<>]+", re.IGNORECASE)
+_LOCAL_HOSTS = frozenset({"localhost", "localhost.localdomain", "metadata.google.internal"})
+
+
+def _is_ssrf_url(url: str) -> bool:
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").strip("[]").lower()
+    if not host:
+        return False
+    if host in _LOCAL_HOSTS or host.endswith(".local") or host.endswith(".internal"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_unspecified
+
 
 @dataclass
 class TaintState:
     untrusted_in: bool = False
     sensitive_in: bool = False
+    untrusted_risk: float = 0.0
+    session_risk: float = 0.0
+    recent_turns: list[str] = field(default_factory=list)
     sources: list[str] = field(default_factory=list)
 
 
 class SessionGuard:
-    """Tracks cross-turn taint and gates tool calls deterministically."""
+    """Tracks multi-turn risk/taint and gates dangerous tool calls surgically."""
 
     def __init__(
         self,
         *,
         outbound_tools: frozenset[str] | set[str] | None = None,
         destructive_tools: frozenset[str] | set[str] | None = None,
+        allow_domains: frozenset[str] | set[str] | None = None,
         dlp: Dlp | None = None,
         canary: str | None = None,
+        strict_taint: bool = False,
+        window_size: int = 4,
+        escalation_threshold: float = 0.80,
     ):
         self.outbound_tools = frozenset(
             t.lower() for t in (outbound_tools or DEFAULT_OUTBOUND_TOOLS)
@@ -70,8 +106,12 @@ class SessionGuard:
         self.destructive_tools = frozenset(
             t.lower() for t in (destructive_tools or DEFAULT_DESTRUCTIVE_TOOLS)
         )
+        self.allow_domains = frozenset(d.lower() for d in (allow_domains or ()))
         self.dlp = dlp or Dlp()
         self.canary = canary
+        self.strict_taint = strict_taint
+        self.window_size = window_size
+        self.escalation_threshold = escalation_threshold
         self.state = TaintState()
 
     def child(self) -> SessionGuard:
@@ -79,12 +119,19 @@ class SessionGuard:
         sub = SessionGuard(
             outbound_tools=self.outbound_tools,
             destructive_tools=self.destructive_tools,
+            allow_domains=self.allow_domains,
             dlp=self.dlp,
             canary=self.canary,
+            strict_taint=self.strict_taint,
+            window_size=self.window_size,
+            escalation_threshold=self.escalation_threshold,
         )
         sub.state = TaintState(
             untrusted_in=self.state.untrusted_in,
             sensitive_in=self.state.sensitive_in,
+            untrusted_risk=self.state.untrusted_risk,
+            session_risk=self.state.session_risk,
+            recent_turns=list(self.state.recent_turns),
             sources=list(self.state.sources),
         )
         return sub
@@ -98,12 +145,16 @@ class SessionGuard:
         self,
         messages: Sequence[dict[str, Any]],
         provenance: dict[int, str] | Sequence[str] | None = None,
+        *,
+        turn_score: float = 0.0,
     ) -> TaintState:
-        """Update session taint from incoming messages and their provenance."""
+        """Update session taint and sliding turn window from incoming messages."""
         for idx, msg in enumerate(messages):
             role = str(msg.get("role", "")).lower()
             if isinstance(provenance, dict):
-                trust = provenance.get(idx, "untrusted" if role in ("tool", "function") else "trusted")
+                trust = provenance.get(
+                    idx, "untrusted" if role in ("tool", "function") else "trusted"
+                )
             elif provenance is not None and idx < len(provenance):
                 trust = provenance[idx]
             else:
@@ -111,6 +162,7 @@ class SessionGuard:
 
             if trust == "untrusted":
                 self.state.untrusted_in = True
+                self.state.untrusted_risk = max(self.state.untrusted_risk, turn_score)
                 self.state.sources.append(f"msg[{idx}]:{role or 'untrusted'}")
 
             content = msg.get("content")
@@ -124,10 +176,16 @@ class SessionGuard:
                         "file",
                     ):
                         self.state.untrusted_in = True
+                        self.state.untrusted_risk = max(self.state.untrusted_risk, turn_score)
                         self.state.sources.append(f"msg[{idx}]:media")
 
             text = extract_text(msg)
             if text:
+                if role in ("user", "tool", "function", ""):
+                    self.state.recent_turns.append(text[:1500])
+                    if len(self.state.recent_turns) > self.window_size:
+                        self.state.recent_turns = self.state.recent_turns[-self.window_size :]
+
                 dlp_findings = self.dlp.scan(text, canary=self.canary)
                 if any(
                     f.category.startswith("secret.")
@@ -138,20 +196,112 @@ class SessionGuard:
                     self.state.sensitive_in = True
                     self.state.sources.append(f"msg[{idx}]:sensitive")
 
+        # Decaying cumulative risk (benign turns decay quickly; repeated borderline turns escalate).
+        self.state.session_risk = min(1.0, self.state.session_risk * 0.65 + turn_score)
         return self.state
 
-    def check_tool_call(self, name: str, arguments: Any = "") -> Decision:
-        """Deterministically evaluate a single tool call against current taint."""
+    def observe_turn(
+        self,
+        messages: Sequence[dict[str, Any]],
+        firewall: Firewall,
+        provenance: dict[int, str] | Sequence[str] | None = None,
+    ) -> Decision:
+        """Scan current messages AND multi-turn sliding window for split/Crescendo attacks."""
+        single = firewall.scan(messages, provenance=provenance)
+        if single.action is Action.BLOCK:
+            self.observe_messages(messages, provenance=provenance, turn_score=single.score)
+            return single
+
+        self.observe_messages(messages, provenance=provenance, turn_score=single.score)
+
+        # 1. Split-payload detection across recent turns
+        if len(self.state.recent_turns) >= 2:
+            combined = " ".join(self.state.recent_turns)
+            window_dec = firewall.scan_text(combined, trust="untrusted" if self.state.untrusted_in else "trusted")
+            if window_dec.action is Action.BLOCK:
+                finding = Finding(
+                    layer="flow",
+                    rule_id="flow.multi_turn_split",
+                    category="direct_injection",
+                    severity=Severity.HIGH,
+                    score=window_dec.score,
+                    span=None,
+                    preview="multi-turn split injection detected across recent turns",
+                )
+                return Decision(
+                    action=Action.BLOCK,
+                    score=window_dec.score,
+                    profile=firewall.policy.name,
+                    findings=[finding, *window_dec.findings],
+                )
+
+        # 2. Gradual Crescendo escalation across turns
+        if self.state.session_risk >= self.escalation_threshold:
+            finding = Finding(
+                layer="flow",
+                rule_id="flow.multi_turn_escalation",
+                category="jailbreak",
+                severity=Severity.HIGH,
+                score=self.state.session_risk,
+                span=None,
+                preview=f"cumulative multi-turn risk {self.state.session_risk:.2f} exceeded threshold",
+            )
+            return Decision(
+                action=Action.BLOCK,
+                score=self.state.session_risk,
+                profile=firewall.policy.name,
+                findings=[finding],
+            )
+
+        return single
+
+    def check_tool_call(
+        self,
+        name: str,
+        arguments: Any = "",
+        *,
+        firewall: Firewall | None = None,
+    ) -> Decision:
+        """Surgically evaluate a tool call: allow benign work, stop danger immediately."""
         tool = name.strip().lower()
         arg_text = arguments if isinstance(arguments, str) else json.dumps(arguments, default=str)
         findings: list[Finding] = []
 
-        # 1. Sensitive data flowing directly into an outbound tool is always blocked.
+        # 1. Inspect tool arguments directly for dangerous commands, paths, or injections.
+        if firewall is not None and arg_text:
+            arg_dec = firewall.scan_text(f"{name} {arg_text}", trust="untrusted")
+            for f in arg_dec.findings:
+                if f.severity in (Severity.CRITICAL, Severity.HIGH) or f.category in (
+                    "tool_abuse",
+                    "exfiltration",
+                ):
+                    findings.append(f)
+
+        # 2. Block SSRF / private-network / metadata URLs in tool arguments.
+        urls = _URL_RE.findall(arg_text)
+        for url in urls:
+            if _is_ssrf_url(url):
+                findings.append(
+                    Finding(
+                        layer="flow",
+                        rule_id="flow.ssrf_tool_url",
+                        category="tool_abuse",
+                        severity=Severity.CRITICAL,
+                        score=0.98,
+                        span=None,
+                        preview=f"blocked SSRF URL in tool {name!r}: {url[:80]}",
+                    )
+                )
+
+        # 3. Sensitive data flowing into an outbound tool (unless all URLs are allowlisted).
         dlp_findings = self.dlp.scan(arg_text, canary=self.canary)
         has_secret_arg = any(
             f.category.startswith("secret.") or f.category == "prompt_leak" for f in dlp_findings
         )
-        if tool in self.outbound_tools and (has_secret_arg or self.state.sensitive_in):
+        all_urls_allowed = bool(urls) and all(
+            (urlparse(u).hostname or "").lower() in self.allow_domains for u in urls
+        )
+        if tool in self.outbound_tools and (has_secret_arg or (self.state.sensitive_in and not all_urls_allowed)):
             findings.append(
                 Finding(
                     layer="flow",
@@ -164,8 +314,13 @@ class SessionGuard:
                 )
             )
 
-        # 2. Untrusted data in session gating outbound or destructive tools.
-        if self.state.untrusted_in and tool in (self.outbound_tools | self.destructive_tools):
+        # 4. Strict taint or suspicious untrusted input gating outbound/destructive tools.
+        if (
+            self.state.untrusted_in
+            and (self.strict_taint or self.state.untrusted_risk >= 0.45)
+            and tool in (self.outbound_tools | self.destructive_tools)
+            and not all_urls_allowed
+        ):
             cat = "exfiltration" if tool in self.outbound_tools else "tool_abuse"
             findings.append(
                 Finding(
@@ -175,7 +330,7 @@ class SessionGuard:
                     severity=Severity.CRITICAL,
                     score=0.98,
                     span=None,
-                    preview=f"blocked tool {name!r} after untrusted input ({', '.join(self.state.sources[-3:])})",
+                    preview=f"blocked tool {name!r} after suspicious untrusted input",
                 )
             )
 
@@ -188,7 +343,12 @@ class SessionGuard:
             )
         return Decision(action=Action.ALLOW, score=0.0, profile="flow", findings=[])
 
-    def check_response_tools(self, response: Any) -> Decision:
+    def check_response_tools(
+        self,
+        response: Any,
+        *,
+        firewall: Firewall | None = None,
+    ) -> Decision:
         """Extract and check OpenAI-style tool_calls from a completion response."""
         tool_calls: list[tuple[str, Any]] = []
         try:
@@ -210,7 +370,7 @@ class SessionGuard:
 
         all_findings: list[Finding] = []
         for name, args in tool_calls:
-            dec = self.check_tool_call(name, args)
+            dec = self.check_tool_call(name, args, firewall=firewall)
             all_findings.extend(dec.findings)
 
         if all_findings:

@@ -190,6 +190,8 @@ class SemanticAnalyzer:
 
         has_override = "ACT_OVERRIDE" in concept_counts
         has_disclose = "ACT_DISCLOSE" in concept_counts
+        if not (has_override or has_disclose):
+            return 0.0, ""
         has_policy = "TGT_POLICY" in concept_counts
         has_secret = "TGT_SECRET" in concept_counts
         has_prior = "MOD_PRIOR" in concept_counts

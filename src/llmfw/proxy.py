@@ -271,12 +271,19 @@ def create_app(
         from .flow import SessionGuard
 
         body = await request.json()
-        guard = SessionGuard(dlp=fw.dlp, canary=fw.canary)
+        guard = SessionGuard(
+            allow_domains=fw.policy.allow_domains,
+            dlp=fw.dlp,
+            canary=fw.canary,
+            strict_taint=bool(body.get("strict_taint", False)),
+        )
         if "messages" in body:
-            guard.observe_messages(body["messages"], provenance=body.get("provenance"))
+            turn_dec = guard.observe_turn(body["messages"], fw, provenance=body.get("provenance"))
+            if turn_dec.action is Action.BLOCK:
+                return JSONResponse(status_code=200, content=turn_dec.to_dict())
         tool_name = str(body.get("tool_name", ""))
         arguments = body.get("arguments", "")
-        decision = guard.check_tool_call(tool_name, arguments)
+        decision = guard.check_tool_call(tool_name, arguments, firewall=fw)
         return JSONResponse(status_code=200, content=decision.to_dict())
 
     @app.get("/v1/benchmark")
