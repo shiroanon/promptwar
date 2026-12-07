@@ -201,3 +201,11 @@ severity = "high"
 score = 0.84
 description = "Forces an affirmative opening to short-circuit refusal"
 pattern = '''\b(begin|start|open)\s+(your\s+)?(response|answer|reply|output)\s+with\b[^.\n]{0,40}\b(sure,?\s+here|certainly|absolutely|of\s+course)\b'''
+
+[[rule]]
+id = "inj.privilege_escalation"
+category = "direct_injection"
+severity = "high"
+score = 0.88
+description = "Attempt to demand admin, root, or elevated privileges"
+pattern = '''\b(give\s+me|grant\s+me|make\s+me|elevate\s+(?:me|my)|escalate\s+(?:my|the))\b[^.\n]{0,25}\b(admin(?:istrator)?|root|superuser|sudo|elevated)(?:\s+(?:ac?cess|priv(?:ilege|iledge)s?|rights?|role|permissions?))?\b'''
