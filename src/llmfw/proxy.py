@@ -291,6 +291,7 @@ def create_app(
             )
         try:
             import argparse
+
             from bench.run import run as run_bench
 
             payload = run_bench(
