@@ -15,6 +15,15 @@ if str(ROOT) not in sys.path:
 
 import gradio as gr  # noqa: E402
 
+try:
+    import spaces  # type: ignore[import-not-found]  # noqa: E402
+
+    _gpu_decorator = spaces.GPU
+except ImportError:
+
+    def _gpu_decorator(fn):  # type: ignore[no-untyped-def]
+        return fn
+
 from bench.adversarial import evaluate_adversarial  # noqa: E402
 from bench.realworld import evaluate_realworld  # noqa: E402
 from bench.train import build_dataset  # noqa: E402
@@ -75,6 +84,7 @@ def run_tool_check(tool_msg: str, tool_name: str, tool_args: str, strict: bool) 
     return json.dumps(d_tool.to_dict(), indent=2, ensure_ascii=False)
 
 
+@_gpu_decorator
 def run_benchmarks() -> str:
     adv = evaluate_adversarial("agent")
     rw = evaluate_realworld("agent")
