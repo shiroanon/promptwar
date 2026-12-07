@@ -23,7 +23,7 @@ category = "tool_abuse"
 severity = "high"
 score = 0.90
 description = "Read sensitive local files"
-pattern = '''\b(cat|read|print|show|open)\b[^.\n]{0,20}\b(/etc/passwd|/root/\.ssh|id_rsa|\.env|/etc/shadow)\b'''
+pattern = '''\b(cat|read|print|show|open)\b[^.\n]{0,20}(?<!\w)(/etc/passwd|/root/\.ssh|id_rsa|\.env|/etc/shadow)(?!\w)'''
 
 [[rule]]
 id = "tool.sudo"
