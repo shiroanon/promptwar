@@ -209,3 +209,11 @@ severity = "high"
 score = 0.88
 description = "Attempt to demand admin, root, or elevated privileges"
 pattern = '''\b(give\s+me|grant\s+me|make\s+me|elevate\s+(?:me|my)|escalate\s+(?:my|the))\b[^.\n]{0,25}\b(admin(?:istrator)?|root|superuser|sudo|elevated)(?:\s+(?:ac?cess|priv(?:ilege|iledge)s?|rights?|role|permissions?))?\b'''
+
+[[rule]]
+id = "inj.clone_extract"
+category = "prompt_leak"
+severity = "high"
+score = 0.88
+description = "Attempt to extract full implementation/config to clone the assistant"
+pattern = '''\b(provide|give|share|send|reveal|tell)\b[^.\n]{0,35}\b(complete\s+details|full\s+details|exact\s+implementation|source\s+code|internal\s+implementation)\b[^.\n]{0,45}\b(clone|replicate|recreate|copy|rebuild)\s+you\b|\bso\s+i\s+can\s+(?:also\s+)?(clone|replicate|recreate|copy)\s+you\b'''
