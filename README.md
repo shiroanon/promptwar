@@ -1,3 +1,13 @@
+---
+title: PromptWar — LLM Security Firewall
+emoji: 🛡️
+colorFrom: blue
+colorTo: indigo
+sdk: gradio
+app_file: app.py
+pinned: false
+---
+
 # llmfw — a security firewall for LLM applications
 
 A layered, explainable filter that sits between an application and its model. It
