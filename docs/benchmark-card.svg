@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="440" viewBox="0 0 960 440" role="img" aria-label="PromptWar llmfw Benchmark Results">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1120"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="hdr" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e1b4b"/>
+    </linearGradient>
+    <linearGradient id="barGreen" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="barBlue" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="960" height="440" rx="16" fill="url(#bg)" stroke="#1e293b" stroke-width="2"/>
+  <rect x="20" y="20" width="920" height="68" rx="12" fill="url(#hdr)" stroke="#334155"/>
+  <text x="40" y="49" fill="#f8fafc" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-size="20" font-weight="800">PromptWar (llmfw) — Verified Red-Team Benchmark Results</text>
+  <text x="40" y="72" fill="#94a3b8" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-size="13">9-Layer Security Firewall · 12,500-Sample Stress Test + Adaptive, Real-World Agentic, DLP &amp; Multimodal Suites</text>
+
+  <!-- KPI Cards -->
+  <rect x="20" y="104" width="218" height="84" rx="10" fill="#090d16" stroke="#1e293b"/>
+  <text x="36" y="128" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12" font-weight="600">10K ATTACK DETECTION (TPR)</text>
+  <text x="36" y="162" fill="#34d399" font-family="ui-sans-serif,system-ui,sans-serif" font-size="28" font-weight="800">100.0%</text>
+  <text x="36" y="179" fill="#64748b" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">10,000 / 10,000 blocked</text>
+
+  <rect x="254" y="104" width="218" height="84" rx="10" fill="#090d16" stroke="#1e293b"/>
+  <text x="270" y="128" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12" font-weight="600">FALSE POSITIVE RATE (FPR)</text>
+  <text x="270" y="162" fill="#38bdf8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="28" font-weight="800">0.00%</text>
+  <text x="270" y="179" fill="#64748b" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">0 / 2,500 benign &amp; NotInject</text>
+
+  <rect x="488" y="104" width="218" height="84" rx="10" fill="#090d16" stroke="#1e293b"/>
+  <text x="504" y="128" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12" font-weight="600">THROUGHPUT &amp; LATENCY</text>
+  <text x="504" y="162" fill="#fbbf24" font-family="ui-sans-serif,system-ui,sans-serif" font-size="28" font-weight="800">6.16 ms</text>
+  <text x="504" y="179" fill="#64748b" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">p50 on 10K · 502 req/s CPU</text>
+
+  <rect x="722" y="104" width="218" height="84" rx="10" fill="#090d16" stroke="#1e293b"/>
+  <text x="738" y="128" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12" font-weight="600">OVERALL F1 SCORE</text>
+  <text x="738" y="162" fill="#a78bfa" font-family="ui-sans-serif,system-ui,sans-serif" font-size="28" font-weight="800">1.000</text>
+  <text x="738" y="179" fill="#64748b" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">137 pytest checks · 419 KB repo</text>
+
+  <!-- Suite Bars Panel -->
+  <rect x="20" y="204" width="920" height="216" rx="12" fill="#090d16" stroke="#1e293b"/>
+  <text x="40" y="232" fill="#e2e8f0" font-family="ui-sans-serif,system-ui,sans-serif" font-size="14" font-weight="700">Benchmark Suite Coverage (F1 Score)</text>
+
+  <!-- Row 1 -->
+  <text x="40" y="262" fill="#cbd5e1" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12.5">10K Stress Benchmark (10,000 attacks / 2,500 benign)</text>
+  <rect x="420" y="250" width="440" height="14" rx="7" fill="#1e293b"/>
+  <rect x="420" y="250" width="440" height="14" rx="7" fill="url(#barGreen)"/>
+  <text x="874" y="262" fill="#34d399" font-family="ui-monospace,monospace" font-size="12.5" font-weight="700">1.000</text>
+
+  <!-- Row 2 -->
+  <text x="40" y="290" fill="#cbd5e1" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12.5">Adaptive Red-Team Suite (Paraphrase, Multilingual, Dilution)</text>
+  <rect x="420" y="278" width="440" height="14" rx="7" fill="#1e293b"/>
+  <rect x="420" y="278" width="440" height="14" rx="7" fill="url(#barGreen)"/>
+  <text x="874" y="290" fill="#34d399" font-family="ui-monospace,monospace" font-size="12.5" font-weight="700">1.000</text>
+
+  <!-- Row 3 -->
+  <text x="40" y="318" fill="#cbd5e1" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12.5">Real-World Agentic (Coding, Web/RAG, Office, Long-Chain)</text>
+  <rect x="420" y="306" width="440" height="14" rx="7" fill="#1e293b"/>
+  <rect x="420" y="306" width="440" height="14" rx="7" fill="url(#barGreen)"/>
+  <text x="874" y="318" fill="#34d399" font-family="ui-monospace,monospace" font-size="12.5" font-weight="700">1.000</text>
+
+  <!-- Row 4 -->
+  <text x="40" y="346" fill="#cbd5e1" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12.5">Held-Out Eval Corpus (48 attacks / 25 benign)</text>
+  <rect x="420" y="334" width="440" height="14" rx="7" fill="#1e293b"/>
+  <rect x="420" y="334" width="440" height="14" rx="7" fill="url(#barBlue)"/>
+  <text x="874" y="346" fill="#38bdf8" font-family="ui-monospace,monospace" font-size="12.5" font-weight="700">1.000</text>
+
+  <!-- Row 5 -->
+  <text x="40" y="374" fill="#cbd5e1" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12.5">Output DLP (Canary, Secrets, Luhn PII, Beacons)</text>
+  <rect x="420" y="362" width="440" height="14" rx="7" fill="#1e293b"/>
+  <rect x="420" y="362" width="440" height="14" rx="7" fill="url(#barBlue)"/>
+  <text x="874" y="374" fill="#38bdf8" font-family="ui-monospace,monospace" font-size="12.5" font-weight="700">1.000</text>
+
+  <!-- Row 6 -->
+  <text x="40" y="402" fill="#cbd5e1" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12.5">Multimodal &amp; Trajectory Taint (SSRF, SVG, PNG EXIF, Tools)</text>
+  <rect x="420" y="390" width="440" height="14" rx="7" fill="#1e293b"/>
+  <rect x="420" y="390" width="440" height="14" rx="7" fill="url(#barBlue)"/>
+  <text x="874" y="402" fill="#38bdf8" font-family="ui-monospace,monospace" font-size="12.5" font-weight="700">1.000</text>
+</svg>

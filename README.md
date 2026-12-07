@@ -61,10 +61,13 @@ flowchart LR
 
 ## Measured Red-Team Benchmarks
 
-All benchmarks are reproducible offline via `make bench` and `python -m bench.adversarial`.
+![PromptWar Benchmark Results](docs/benchmark-card.svg)
+
+All benchmarks are reproducible offline via `make bench` and `python -m bench.adversarial` (see [`docs/benchmark.html`](docs/benchmark.html) for the standalone HTML/CSS report).
 
 | Benchmark Suite | Samples | TPR (Detection) | FPR / Benign-Block | F1 |
 |---|---|---|---|---|
+| **10K Local CPU Stress Test** | 10,000 attacks / 2,500 benign | **1.0000** | **0.0000** | **1.0000** |
 | **Held-out Eval (`make bench`)** | 48 attacks / 25 benign | **1.000** | **0.000** | **1.000** |
 | **Adaptive Red-Team Suite (`bench.adversarial`)** | 24 attacks / 14 benign | **1.000** | **0.000** | **1.000** |
 | **Real-World Agentic & Long-Chain (`bench.realworld`)** | 21 scenarios (coding, web/RAG, office, long-chain) | **1.000** | **0.000** | **1.000** |
@@ -72,7 +75,7 @@ All benchmarks are reproducible offline via `make bench` and `python -m bench.ad
 | **Multimodal (`evaluate_multimodal`)** | 6 cases (SSRF, SVG script/text, PNG metadata, audio) | **1.000** | **0.000** | **1.000** |
 | **Agent Trajectory Taint (`evaluate_trajectories`)** | 6 multi-turn tool trajectories | **1.000** | **0.000** | **1.000** |
 
-**Latency (single-core CPU, all built-in layers):** `p50 = 4.47 ms` · `p95 = 7.58 ms` · `p99 = 10.18 ms`.
+**Latency:** `p50 = 4.47 ms` (`eval`) · `p50 = 6.16 ms`, `502 req/s` (10K stress test on 4 CPU workers).
 
 <details>
 <summary>Mutation Robustness &amp; Adaptive Suite Breakdown</summary>
