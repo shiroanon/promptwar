@@ -291,9 +291,8 @@ def views(text: str, max_len: int = MAX_LEN) -> list[View]:
                 break
             out.append(View(name, decoded[:max_len], None))
             dec_canon, _ = canonicalize(decoded[:max_len])
-            if dec_canon != decoded:
-                if len(out) < MAX_VIEWS:
-                    out.append(View(f"norm:{name}", dec_canon, None))
+            if dec_canon != decoded and len(out) < MAX_VIEWS:
+                out.append(View(f"norm:{name}", dec_canon, None))
             queue.append((decoded, depth + 1))
 
     return out

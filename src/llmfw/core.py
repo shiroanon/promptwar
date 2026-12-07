@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import re
 import time
 from collections.abc import Iterable, Sequence
@@ -355,20 +356,16 @@ class _GuardedCompletions:
             if output.action is Action.BLOCK:
                 raise FirewallBlocked(output)
             if output.action is Action.REDACT and output.sanitized_text is not None:
-                try:
+                with contextlib.suppress(AttributeError, IndexError, TypeError):
                     response.choices[0].message.content = output.sanitized_text
-                except (AttributeError, IndexError, TypeError):
-                    pass
             _safe_setattr(response, "llmfw_output", output)
         _safe_setattr(response, "llmfw", decision)
         return response
 
 
 def _safe_setattr(obj: Any, name: str, value: Any) -> None:
-    try:
+    with contextlib.suppress(AttributeError, TypeError):
         setattr(obj, name, value)
-    except (AttributeError, TypeError):
-        pass
 
 
 def _map_span(view: View, finding: Finding) -> Finding:

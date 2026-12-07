@@ -101,8 +101,8 @@ def _badge_html(action: str, score: float, latency_ms: float, n_findings: int) -
     }
     bg, fg = colors.get(action, ("#1f2937", "#e5e7eb"))
     return (
-        f"<div style='display:flex;gap:14px;align-items:center;flex-wrap:wrap;"
-        f"padding:12px 16px;border-radius:10px;background:#0f172a;border:1px solid #1e293b'>"
+        f"<div role='status' aria-live='polite' style='display:flex;gap:14px;align-items:center;flex-wrap:wrap;"
+        f"padding:12px 16px;border-radius:10px;background:#0f172a;border:1px solid #334155;color:#f1f5f9'>"
         f"<span style='background:{bg};color:{fg};padding:4px 12px;border-radius:999px;"
         f"font-weight:700;font-size:0.85rem;text-transform:uppercase'>{action}</span>"
         f"<span>Score: <b>{score:.3f}</b></span>"
@@ -153,32 +153,32 @@ def run_benchmarks() -> str:
 
 
 _HEADER_HTML = """
-<div style="padding:18px 22px;border-radius:14px;background:linear-gradient(135deg,#0f172a,#1e1b4b);border:1px solid #334155;margin-bottom:8px">
-  <div style="font-size:1.6rem;font-weight:800;color:#f8fafc;letter-spacing:-0.02em">
-    🛡️ PromptWar (<code style="color:#38bdf8">llmfw</code>) — Security Firewall for LLM Applications
-  </div>
-  <div style="color:#94a3b8;margin-top:4px;font-size:0.95rem">
+<header role="banner" style="padding:18px 22px;border-radius:14px;background:linear-gradient(135deg,#0f172a,#1e1b4b);border:1px solid #334155;margin-bottom:8px">
+  <h1 style="margin:0;font-size:1.6rem;font-weight:800;color:#f8fafc;letter-spacing:-0.02em">
+    PromptWar (<code style="color:#38bdf8">llmfw</code>) — Security Firewall for LLM Applications
+  </h1>
+  <p style="color:#cbd5e1;margin:6px 0 0;font-size:0.95rem">
     Layered defense against prompt injection, jailbreaks, encoding &amp; Unicode smuggling, multimodal payloads, unsafe agent tool calls, and data leaks.
-  </div>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px">
-    <div style="background:#090d16;border:1px solid #1e293b;border-radius:10px;padding:10px 12px">
-      <div style="font-size:0.75rem;color:#94a3b8">Adversarial TPR</div>
+  </p>
+  <section aria-label="Benchmark highlights" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px">
+    <div style="background:#090d16;border:1px solid #334155;border-radius:10px;padding:10px 12px">
+      <div style="font-size:0.78rem;color:#cbd5e1">Adversarial TPR</div>
       <div style="font-size:1.3rem;font-weight:800;color:#34d399">100.0%</div>
     </div>
-    <div style="background:#090d16;border:1px solid #1e293b;border-radius:10px;padding:10px 12px">
-      <div style="font-size:0.75rem;color:#94a3b8">Benign False-Block</div>
+    <div style="background:#090d16;border:1px solid #334155;border-radius:10px;padding:10px 12px">
+      <div style="font-size:0.78rem;color:#cbd5e1">Benign False-Block</div>
       <div style="font-size:1.3rem;font-weight:800;color:#38bdf8">0.0%</div>
     </div>
-    <div style="background:#090d16;border:1px solid #1e293b;border-radius:10px;padding:10px 12px">
-      <div style="font-size:0.75rem;color:#94a3b8">Real-World Agentic F1</div>
+    <div style="background:#090d16;border:1px solid #334155;border-radius:10px;padding:10px 12px">
+      <div style="font-size:0.78rem;color:#cbd5e1">Real-World Agentic F1</div>
       <div style="font-size:1.3rem;font-weight:800;color:#a78bfa">1.000</div>
     </div>
-    <div style="background:#090d16;border:1px solid #1e293b;border-radius:10px;padding:10px 12px">
-      <div style="font-size:0.75rem;color:#94a3b8">Median Latency</div>
+    <div style="background:#090d16;border:1px solid #334155;border-radius:10px;padding:10px 12px">
+      <div style="font-size:0.78rem;color:#cbd5e1">Median Latency</div>
       <div style="font-size:1.3rem;font-weight:800;color:#fbbf24">~4.5 ms</div>
     </div>
-  </div>
-</div>
+  </section>
+</header>
 """
 
 with gr.Blocks(title="PromptWar — LLM Security Firewall") as demo:
@@ -198,8 +198,18 @@ with gr.Blocks(title="PromptWar — LLM Security Firewall") as demo:
             value=PRESETS["Direct Override"][0],
         )
         with gr.Row():
-            inp_prof = gr.Dropdown(["chat", "rag", "agent"], value="agent", label="Profile")
-            inp_trust = gr.Dropdown(["trusted", "untrusted"], value="trusted", label="Provenance")
+            inp_prof = gr.Dropdown(
+                ["chat", "rag", "agent"],
+                value="agent",
+                label="Profile",
+                info="Select firewall strictness profile.",
+            )
+            inp_trust = gr.Dropdown(
+                ["trusted", "untrusted"],
+                value="trusted",
+                label="Provenance",
+                info="Mark as untrusted for retrieved RAG or tool text.",
+            )
         inp_btn = gr.Button("Scan Input", variant="primary")
         inp_sum = gr.HTML()
         inp_json = gr.Code(language="json", label="Decision & Explainable Findings")

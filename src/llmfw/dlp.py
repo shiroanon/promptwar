@@ -271,13 +271,13 @@ class StreamingDlp:
 
     def _scan_and_release(self, *, final: bool) -> tuple[str, bool]:
         findings = self.dlp.scan(self._buf, canary=self.canary)
-        if any(f.severity is Severity.CRITICAL or not is_redactable(f.category) for f in findings):
-            # Only block on critical/non-redactable (canary, beacon, critical secret)
-            if any(f.category in ("prompt_leak", "exfiltration") for f in findings):
-                self.blocked = True
-                self.findings.extend(findings)
-                self._buf = ""
-                return "", True
+        if any(f.severity is Severity.CRITICAL or not is_redactable(f.category) for f in findings) and any(
+            f.category in ("prompt_leak", "exfiltration") for f in findings
+        ):
+            self.blocked = True
+            self.findings.extend(findings)
+            self._buf = ""
+            return "", True
 
         if findings:
             self.findings.extend(findings)

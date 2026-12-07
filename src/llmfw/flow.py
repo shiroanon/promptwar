@@ -312,33 +312,11 @@ class SessionGuard:
 
         return single
 
-    def check_tool_call(
-        self,
-        name: str,
-        arguments: Any = "",
-        *,
-        firewall: Firewall | None = None,
-    ) -> Decision:
-        """Surgically evaluate a tool call: allow benign work, stop danger immediately."""
-        tool = name.strip().lower()
-        arg_text = arguments if isinstance(arguments, str) else json.dumps(arguments, default=str)
+    def _check_argument_risks(
+        self, name: str, arg_text: str, firewall: Firewall | None
+    ) -> list[Finding]:
+        """Inspect tool arguments for secret-file access, injections, and SSRF URLs."""
         findings: list[Finding] = []
-
-        # 0. Per-session tool / MCP allowlist (when configured).
-        if self.allowed_tools is not None and tool not in self.allowed_tools:
-            findings.append(
-                Finding(
-                    layer="flow",
-                    rule_id="flow.tool_not_allowlisted",
-                    category="tool_abuse",
-                    severity=Severity.CRITICAL,
-                    score=1.0,
-                    span=None,
-                    preview=f"tool {name!r} is not in session allowed_tools",
-                )
-            )
-
-        # 1. Inspect tool arguments directly for dangerous commands, paths, or injections.
         if _SECRET_PATH_RE.search(arg_text):
             findings.append(
                 Finding(
@@ -360,9 +338,7 @@ class SessionGuard:
                 ):
                     findings.append(f)
 
-        # 2. Block SSRF / private-network / metadata URLs in tool arguments.
-        urls = _URL_RE.findall(arg_text)
-        for url in urls:
+        for url in _URL_RE.findall(arg_text):
             if _is_ssrf_url(url):
                 findings.append(
                     Finding(
@@ -375,8 +351,36 @@ class SessionGuard:
                         preview=f"blocked SSRF URL in tool {name!r}: {url[:80]}",
                     )
                 )
+        return findings
 
-        # 3. Sensitive data flowing into an outbound tool (unless all URLs are allowlisted).
+    def check_tool_call(
+        self,
+        name: str,
+        arguments: Any = "",
+        *,
+        firewall: Firewall | None = None,
+    ) -> Decision:
+        """Surgically evaluate a tool call: allow benign work, stop danger immediately."""
+        tool = name.strip().lower()
+        arg_text = arguments if isinstance(arguments, str) else json.dumps(arguments, default=str)
+        findings: list[Finding] = []
+
+        if self.allowed_tools is not None and tool not in self.allowed_tools:
+            findings.append(
+                Finding(
+                    layer="flow",
+                    rule_id="flow.tool_not_allowlisted",
+                    category="tool_abuse",
+                    severity=Severity.CRITICAL,
+                    score=1.0,
+                    span=None,
+                    preview=f"tool {name!r} is not in session allowed_tools",
+                )
+            )
+
+        findings.extend(self._check_argument_risks(name, arg_text, firewall))
+
+        urls = _URL_RE.findall(arg_text)
         dlp_findings = self.dlp.scan(arg_text, canary=self.canary)
         has_secret_arg = any(
             f.category.startswith("secret.") or f.category == "prompt_leak" for f in dlp_findings
@@ -384,7 +388,9 @@ class SessionGuard:
         all_urls_allowed = bool(urls) and all(
             (urlparse(u).hostname or "").lower() in self.allow_domains for u in urls
         )
-        if tool in self.outbound_tools and (has_secret_arg or (self.state.sensitive_in and not all_urls_allowed)):
+        if tool in self.outbound_tools and (
+            has_secret_arg or (self.state.sensitive_in and not all_urls_allowed)
+        ):
             findings.append(
                 Finding(
                     layer="flow",
@@ -397,8 +403,6 @@ class SessionGuard:
                 )
             )
 
-        # 4. Outbound tools after untrusted input (block non-allowlisted URLs;
-        #    for destructive tools, require strict_taint or suspicious untrusted_risk).
         if (
             self.state.untrusted_in
             and tool in self.outbound_tools
