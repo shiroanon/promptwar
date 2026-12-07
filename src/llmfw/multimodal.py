@@ -10,8 +10,8 @@ Pure-Python core (zero required dependencies):
 from __future__ import annotations
 
 import base64
-import ipaddress
 import io
+import ipaddress
 import re
 import struct
 import zlib
