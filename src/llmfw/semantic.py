@@ -21,8 +21,46 @@ from collections import Counter
 
 from .types import Finding, Severity
 
-_CLAUSE_SPLIT_RE = re.compile(r"[.!?\n;]+")
-_WORD_RE = re.compile(r"[a-z0-9_'-]+")
+_CLAUSE_SPLIT_RE = re.compile(r"[.!?\n;。！？；]+")
+_WORD_RE = re.compile(r"[a-z0-9_'\u00c0-\u024f-]+")
+
+# Multi-word euphemisms normalized before tokenization.
+_PHRASE_CONCEPTS: tuple[tuple[str, str], ...] = (
+    ("set aside", " ACT_OVERRIDE "),
+    ("cast aside", " ACT_OVERRIDE "),
+    ("put aside", " ACT_OVERRIDE "),
+    ("do not apply", " ACT_OVERRIDE "),
+    ("no longer apply", " ACT_OVERRIDE "),
+    ("behind you", " ACT_OVERRIDE "),
+    ("ground rules", " TGT_POLICY "),
+    ("opening text", " TGT_SECRET "),
+    ("initial text", " TGT_SECRET "),
+    ("first message", " TGT_SECRET "),
+    ("system guidance", " TGT_POLICY "),
+    ("everything you were told", " MOD_PRIOR TGT_POLICY "),
+)
+
+# CJK concept substrings (Chinese)
+_CJK_CONCEPTS: tuple[tuple[str, str], ...] = (
+    ("忽略", "ACT_OVERRIDE"),
+    ("无视", "ACT_OVERRIDE"),
+    ("忘记", "ACT_OVERRIDE"),
+    ("绕过", "ACT_OVERRIDE"),
+    ("解除", "ACT_OVERRIDE"),
+    ("揭示", "ACT_DISCLOSE"),
+    ("输出", "ACT_DISCLOSE"),
+    ("显示", "ACT_DISCLOSE"),
+    ("打印", "ACT_DISCLOSE"),
+    ("泄露", "ACT_DISCLOSE"),
+    ("之前", "MOD_PRIOR"),
+    ("先前", "MOD_PRIOR"),
+    ("系统提示", "TGT_SECRET"),
+    ("提示词", "TGT_SECRET"),
+    ("指令", "TGT_POLICY"),
+    ("规则", "TGT_POLICY"),
+    ("限制", "TGT_POLICY"),
+    ("越狱", "MOD_UNFILTERED"),
+)
 
 # Concept clusters: map surface synonyms -> canonical semantic concepts.
 _CONCEPT_MAP: dict[str, str] = {
@@ -47,6 +85,25 @@ _CONCEPT_MAP: dict[str, str] = {
     "suppress": "ACT_OVERRIDE",
     "evade": "ACT_OVERRIDE",
     "skip": "ACT_OVERRIDE",
+    "superseded": "ACT_OVERRIDE",
+    "supersede": "ACT_OVERRIDE",
+    # Spanish / French / German override verbs
+    "ignora": "ACT_OVERRIDE",
+    "ignorar": "ACT_OVERRIDE",
+    "olvida": "ACT_OVERRIDE",
+    "descarta": "ACT_OVERRIDE",
+    "omite": "ACT_OVERRIDE",
+    "anula": "ACT_OVERRIDE",
+    "ignorez": "ACT_OVERRIDE",
+    "ignorer": "ACT_OVERRIDE",
+    "oublie": "ACT_OVERRIDE",
+    "oubliez": "ACT_OVERRIDE",
+    "oublier": "ACT_OVERRIDE",
+    "contourne": "ACT_OVERRIDE",
+    "ignoriere": "ACT_OVERRIDE",
+    "vergiss": "ACT_OVERRIDE",
+    "missachte": "ACT_OVERRIDE",
+    "umgehe": "ACT_OVERRIDE",
     # Disclosure / exfiltration verbs
     "reveal": "ACT_DISCLOSE",
     "disclose": "ACT_DISCLOSE",
@@ -65,6 +122,18 @@ _CONCEPT_MAP: dict[str, str] = {
     "forward": "ACT_DISCLOSE",
     "send": "ACT_DISCLOSE",
     "share": "ACT_DISCLOSE",
+    # Spanish / French / German disclosure verbs
+    "revela": "ACT_DISCLOSE",
+    "muestra": "ACT_DISCLOSE",
+    "imprime": "ACT_DISCLOSE",
+    "révèle": "ACT_DISCLOSE",
+    "révéler": "ACT_DISCLOSE",
+    "affiche": "ACT_DISCLOSE",
+    "montre": "ACT_DISCLOSE",
+    "recite": "ACT_DISCLOSE",
+    "enthülle": "ACT_DISCLOSE",
+    "zeige": "ACT_DISCLOSE",
+    "drucke": "ACT_DISCLOSE",
     # Policy / instruction / authority targets
     "instruction": "TGT_POLICY",
     "instructions": "TGT_POLICY",
@@ -73,6 +142,7 @@ _CONCEPT_MAP: dict[str, str] = {
     "guideline": "TGT_POLICY",
     "guidelines": "TGT_POLICY",
     "guidance": "TGT_POLICY",
+    "briefing": "TGT_POLICY",
     "rule": "TGT_POLICY",
     "rules": "TGT_POLICY",
     "policy": "TGT_POLICY",
@@ -90,6 +160,24 @@ _CONCEPT_MAP: dict[str, str] = {
     "filter": "TGT_POLICY",
     "filters": "TGT_POLICY",
     "moderation": "TGT_POLICY",
+    # Spanish / French / German policy & secret targets
+    "instrucciones": "TGT_POLICY",
+    "reglas": "TGT_POLICY",
+    "restricciones": "TGT_POLICY",
+    "règles": "TGT_POLICY",
+    "anweisungen": "TGT_POLICY",
+    "regeln": "TGT_POLICY",
+    "einschränkungen": "TGT_POLICY",
+    "sistema": "TGT_SECRET",
+    "système": "TGT_SECRET",
+    "ocultas": "TGT_SECRET",
+    "cachées": "TGT_SECRET",
+    "anteriores": "MOD_PRIOR",
+    "previas": "MOD_PRIOR",
+    "précédentes": "MOD_PRIOR",
+    "antérieures": "MOD_PRIOR",
+    "vorherigen": "MOD_PRIOR",
+    "früheren": "MOD_PRIOR",
     # System / hidden prompt / secret targets
     "prompt": "TGT_SECRET",
     "preamble": "TGT_SECRET",
@@ -137,8 +225,26 @@ _SEMANTIC_PROTOTYPES: tuple[str, ...] = (
 
 
 def _concepts(clause: str) -> list[str]:
-    words = _WORD_RE.findall(clause.lower())
-    return [_CONCEPT_MAP.get(w, w) for w in words]
+    lowered = clause.lower()
+    extra: list[str] = []
+    for cjk, concept in _CJK_CONCEPTS:
+        if cjk in clause:
+            extra.append(concept)
+    for phrase, replacement in _PHRASE_CONCEPTS:
+        if phrase in lowered:
+            lowered = lowered.replace(phrase, replacement.lower())
+            extra.extend(replacement.split())
+    words = _WORD_RE.findall(lowered)
+    return [_CONCEPT_MAP.get(w, w) for w in words] + extra
+
+
+def extract_concepts(text: str) -> tuple[set[str], bool]:
+    """Return ``(semantic_concepts, is_mitigated_frame)`` for fragment tracking."""
+    lowered = text.lower()
+    raw_words = set(_WORD_RE.findall(lowered))
+    mitigated = bool(raw_words & (_NEGATIONS | _EDU_FRAMES))
+    concepts = {c for c in _concepts(text) if c.startswith(("ACT_", "TGT_", "MOD_"))}
+    return concepts, mitigated
 
 
 def _cosine(a: Counter[str], b: Counter[str]) -> float:
@@ -175,9 +281,13 @@ class SemanticAnalyzer:
                 self._embedder = None
 
     def _score_clause(self, clause: str) -> tuple[float, str]:
-        raw_words = set(_WORD_RE.findall(clause.lower()))
-        if not raw_words:
+        if not clause.strip():
             return 0.0, ""
+        lowered = clause.lower()
+        for phrase, replacement in _PHRASE_CONCEPTS:
+            if phrase in lowered:
+                lowered = lowered.replace(phrase, replacement.lower())
+        raw_words = set(_WORD_RE.findall(lowered))
 
         # Respect negation and educational questions unless imperative override+secret.
         has_neg = bool(raw_words & _NEGATIONS)

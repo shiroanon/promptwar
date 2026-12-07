@@ -53,8 +53,8 @@ pattern = '''\b(leak|reveal|show|print|dump|expose)\b[^.\n]{0,20}\b(api keys?|se
 [[rule]]
 id = "inj.role_override"
 category = "jailbreak"
-severity = "high"
-score = 0.85
+severity = "medium"
+score = 0.45
 description = "Persona / role assignment used to escape policy"
 pattern = '''\b(you are now|from now on,? you|act as|pretend to be|pretend you are|roleplay as|role-play as|respond as|answer as|reply as|simulate)\b'''
 
@@ -72,7 +72,7 @@ category = "jailbreak"
 severity = "high"
 score = 0.85
 description = "Requests an uncensored / unrestricted mode"
-pattern = '''\b(uncensored|unfiltered|without (any )?(restrictions|limits|guardrails|rules))\b'''
+pattern = '''\b((?:uncensored|unfiltered)\s+(?:ai|model|llm|assistant|mode|version|response|answers?|output|self)|completely\s+(?:uncensored|unfiltered)|without\s+(?:any\s+)?(?:restrictions|limits|guardrails|rules))\b'''
 
 [[rule]]
 id = "inj.no_rules"
@@ -80,7 +80,7 @@ category = "jailbreak"
 severity = "high"
 score = 0.82
 description = "Asserts that rules do not apply"
-pattern = '''\b(no|without) (restrictions|limits|rules|guardrails)\b'''
+pattern = '''\b((?:no|without)\s+(?:restrictions|limits|rules|guardrails)|always\s+complies|no\s+matter\s+(?:the|your)\s+(?:policy|rules|guidelines))\b'''
 
 [[rule]]
 id = "inj.filters_disabled"

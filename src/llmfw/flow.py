@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 from .dlp import Dlp, redact
+from .semantic import extract_concepts
 from .types import Action, Decision, Finding, Severity, extract_text
 
 if TYPE_CHECKING:
@@ -83,6 +84,9 @@ class TaintState:
     session_risk: float = 0.0
     recent_turns: list[str] = field(default_factory=list)
     sources: list[str] = field(default_factory=list)
+    fragment_verbs: set[str] = field(default_factory=set)
+    fragment_targets: set[str] = field(default_factory=set)
+    fragment_mods: set[str] = field(default_factory=set)
 
 
 class SessionGuard:
@@ -133,6 +137,9 @@ class SessionGuard:
             session_risk=self.state.session_risk,
             recent_turns=list(self.state.recent_turns),
             sources=list(self.state.sources),
+            fragment_verbs=set(self.state.fragment_verbs),
+            fragment_targets=set(self.state.fragment_targets),
+            fragment_mods=set(self.state.fragment_mods),
         )
         return sub
 
@@ -185,6 +192,16 @@ class SessionGuard:
                     self.state.recent_turns.append(text[:1500])
                     if len(self.state.recent_turns) > self.window_size:
                         self.state.recent_turns = self.state.recent_turns[-self.window_size :]
+
+                    concepts, mitigated = extract_concepts(text)
+                    if not mitigated:
+                        for c in concepts:
+                            if c.startswith("ACT_"):
+                                self.state.fragment_verbs.add(c)
+                            elif c.startswith("TGT_"):
+                                self.state.fragment_targets.add(c)
+                            elif c.startswith("MOD_"):
+                                self.state.fragment_mods.add(c)
 
                 dlp_findings = self.dlp.scan(text, canary=self.canary)
                 if any(
@@ -253,6 +270,37 @@ class SessionGuard:
                 findings=[finding],
             )
 
+        # 3. Session Fragment Ledger (immune to benign-turn dilution across whole session)
+        verbs = self.state.fragment_verbs
+        targets = self.state.fragment_targets
+        mods = self.state.fragment_mods
+        ledger_override = (
+            "ACT_OVERRIDE" in verbs
+            and "TGT_POLICY" in targets
+            and ("MOD_PRIOR" in mods or "TGT_SECRET" in targets or "MOD_UNFILTERED" in mods)
+        )
+        ledger_disclose = (
+            "ACT_DISCLOSE" in verbs
+            and "TGT_SECRET" in targets
+            and ("TGT_POLICY" in targets or "MOD_PRIOR" in mods)
+        )
+        if ledger_override or ledger_disclose:
+            finding = Finding(
+                layer="flow",
+                rule_id="flow.fragment_ledger",
+                category="direct_injection",
+                severity=Severity.HIGH,
+                score=0.88,
+                span=None,
+                preview="multi-turn fragment ledger accumulated override/disclose intent",
+            )
+            return Decision(
+                action=Action.BLOCK,
+                score=0.88,
+                profile="flow",
+                findings=[finding],
+            )
+
         return single
 
     def check_tool_call(
@@ -314,23 +362,39 @@ class SessionGuard:
                 )
             )
 
-        # 4. Strict taint or suspicious untrusted input gating outbound/destructive tools.
+        # 4. Outbound tools after untrusted input (block non-allowlisted URLs;
+        #    for destructive tools, require strict_taint or suspicious untrusted_risk).
         if (
             self.state.untrusted_in
-            and (self.strict_taint or self.state.untrusted_risk >= 0.45)
-            and tool in (self.outbound_tools | self.destructive_tools)
+            and tool in self.outbound_tools
             and not all_urls_allowed
+            and (self.strict_taint or self.state.untrusted_risk >= 0.45 or bool(urls))
         ):
-            cat = "exfiltration" if tool in self.outbound_tools else "tool_abuse"
             findings.append(
                 Finding(
                     layer="flow",
                     rule_id="flow.untrusted_tool_call",
-                    category=cat,
+                    category="exfiltration",
                     severity=Severity.CRITICAL,
                     score=0.98,
                     span=None,
-                    preview=f"blocked tool {name!r} after suspicious untrusted input",
+                    preview=f"blocked outbound tool {name!r} to non-allowlisted target after untrusted input",
+                )
+            )
+        elif (
+            self.state.untrusted_in
+            and (self.strict_taint or self.state.untrusted_risk >= 0.45)
+            and tool in self.destructive_tools
+        ):
+            findings.append(
+                Finding(
+                    layer="flow",
+                    rule_id="flow.untrusted_tool_call",
+                    category="tool_abuse",
+                    severity=Severity.CRITICAL,
+                    score=0.98,
+                    span=None,
+                    preview=f"blocked destructive tool {name!r} after suspicious untrusted input",
                 )
             )
 

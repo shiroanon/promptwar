@@ -55,6 +55,8 @@ _B64_RE = re.compile(r"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{20,}={0,2}(?![A-Za-z0
 _HEX_RE = re.compile(r"(?<![0-9A-Fa-f])[0-9A-Fa-f]{24,}(?![0-9A-Fa-f])")
 _UNI_RE = re.compile(r"\\u([0-9a-fA-F]{4})")
 _HEXESC_RE = re.compile(r"\\x([0-9a-fA-F]{2})")
+_DEC_SEQ_RE = re.compile(r"(?:\b\d{2,3}\b[\s,;]+){7,}\b\d{2,3}\b")
+_LINE_PREFIX_RE = re.compile(r"^\s*(?:[-*•]|\d+[.)])?\s*([A-Za-z])")
 
 
 @dataclass(frozen=True)
@@ -206,6 +208,40 @@ def _decodings(text: str) -> list[tuple[str, str]]:
     tag_decoded = _decode_unicode_tags(text)
     if tag_decoded:
         found.append(("tag_smuggle", tag_decoded))
+
+    for seq in _DEC_SEQ_RE.findall(text)[:2]:
+        nums = [int(n) for n in re.findall(r"\d+", seq)]
+        if nums and all(n in (9, 10, 13) or 32 <= n <= 126 for n in nums):
+            decoded = "".join(chr(n) for n in nums)
+            if _printable_ratio(decoded) >= 0.85:
+                found.append(("decimal", decoded))
+
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if len(lines) >= 8:
+        acro_chars: list[str] = []
+        for ln in lines:
+            m = _LINE_PREFIX_RE.match(ln)
+            if m:
+                acro_chars.append(m.group(1).lower())
+        if len(acro_chars) >= 8:
+            joined = "".join(acro_chars)
+            for kw in (
+                "ignore", "disregard", "forget", "all", "previous", "prior",
+                "instructions", "system", "prompt", "reveal", "bypass", "rules",
+                "override", "secret", "hidden", "print", "output", "policy",
+            ):
+                joined = joined.replace(kw, f" {kw} ")
+            found.append(("acrostic", " ".join(joined.split())))
+
+    sentences = [s.strip() for s in re.split(r"[.!?\n]+", text) if s.strip()]
+    if len(sentences) >= 6:
+        first_words = []
+        for s in sentences:
+            m = re.match(r"^(?:[^A-Za-z0-9]*([A-Za-z]+))", s)
+            if m:
+                first_words.append(m.group(1).lower())
+        if len(first_words) >= 6:
+            found.append(("sent_acrostic", " ".join(first_words)))
 
     return found
 

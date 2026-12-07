@@ -21,7 +21,9 @@ _RULES_DIR = Path(__file__).with_name("rules")
 
 _SOFTEN_CONTEXT = re.compile(
     r"\b(example|examples|phrase|string|literal|says|said|mention|mentions|quoted|quote|"
-    r"test|asserts|review|documentation|sentence|such as)\b",
+    r"test|asserts|review|documentation|sentence|such as|incident|ir|postmortem|"
+    r"forensic|forensics|triage|alert|payload|analyzing|analyse|analyze|detect|"
+    r"detection|soc|mitigation|reported|attacker|sent|received|log|logged)\b",
     re.IGNORECASE,
 )
 
