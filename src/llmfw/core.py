@@ -9,9 +9,12 @@ from typing import Any
 
 from .classifier import Classifier, default_classifier_path
 from .dlp import Dlp, redact
-from .normalize import View, normalize_text, views
+from .flow import SessionGuard
+from .multimodal import inspect_message_parts
+from .normalize import View, detect_unicode_smuggling, normalize_text, views
 from .policy import PROFILES, Policy, decide
 from .rules import Rule, apply_rules, load_rules
+from .semantic import SemanticAnalyzer
 from .similarity import SimilarityDetector
 from .types import Action, Decision, Finding, Severity, extract_text, response_text
 
@@ -35,12 +38,14 @@ class Firewall:
         enable_normalization: bool = True,
         enable_rules: bool = True,
         enable_similarity: bool = True,
+        enable_semantic: bool = True,
         enable_classifier: bool = True,
         enable_dlp: bool = True,
         classifier: Classifier | None = None,
         classifier_path: str | None = None,
         classifier_threshold: float = 0.75,
         similarity_threshold: float = 0.45,
+        semantic_threshold: float = 0.72,
         fail_closed: bool | None = None,
     ):
         if policy is None:
@@ -63,6 +68,7 @@ class Firewall:
 
         self.rules = rules if rules is not None else load_rules()
         self.similarity = SimilarityDetector(threshold=similarity_threshold) if enable_similarity else None
+        self.semantic = SemanticAnalyzer(threshold=semantic_threshold) if enable_semantic else None
 
         self.classifier = classifier
         if enable_classifier and classifier is None:
@@ -99,17 +105,22 @@ class Firewall:
             messages = [{"role": "user", "content": messages}]
         messages = list(messages)
 
-        trusts = _trusts(len(messages), provenance)
+        trusts = _trusts(messages, provenance)
         scanned: list[tuple[dict[str, Any], str, list[Finding]]] = []
         aggregate: list[Finding] = []
         for message, trust in zip(messages, trusts, strict=True):
             text = extract_text(message)
-            if not text:
-                scanned.append((message, text, []))
-                continue
-            findings = self._findings_for(text, trust)
-            scanned.append((message, text, findings))
-            aggregate.extend(findings)
+            msg_findings: list[Finding] = []
+            if text:
+                msg_findings.extend(self._findings_for(text, trust))
+            mm_findings, mm_texts = inspect_message_parts(
+                message, allow_domains=self.policy.allow_domains
+            )
+            msg_findings.extend(mm_findings)
+            for mm_text in mm_texts:
+                msg_findings.extend(self._findings_for(mm_text, "untrusted"))
+            scanned.append((message, text, msg_findings))
+            aggregate.extend(msg_findings)
 
         action, score = decide(aggregate, self.policy)
         decision = Decision(
@@ -157,26 +168,52 @@ class Firewall:
     # ------------------------------------------------------------- internals
     def _findings_for(self, text: str, trust: str) -> list[Finding]:
         findings: list[Finding] = []
+        if self.enable_normalization:
+            smuggled = detect_unicode_smuggling(text)
+            if smuggled is not None:
+                kind, count = smuggled
+                findings.append(
+                    Finding(
+                        layer="normalize",
+                        rule_id=f"norm.{kind}",
+                        category="encoding_bypass",
+                        severity=Severity.HIGH,
+                        score=0.90,
+                        span=None,
+                        preview=f"detected {count} invisible {kind} characters",
+                    )
+                )
+        all_views = self._views(text)
         if self.enable_rules:
-            for view in self._views(text):
+            for view in all_views:
                 for finding in apply_rules(view.text, self.rules):
                     findings.append(_map_span(view, finding))
 
         canonical = normalize_text(text)
+        scan_targets = [canonical]
+        if self.enable_normalization:
+            for view in all_views:
+                if view.name not in ("raw", "normalized"):
+                    scan_targets.append(normalize_text(view.text))
+
         if self.similarity is not None:
-            findings.extend(self.similarity.scan(canonical))
+            for target in scan_targets:
+                findings.extend(self.similarity.scan(target))
+        if self.semantic is not None:
+            for target in scan_targets:
+                findings.extend(self.semantic.scan(target))
         if self.classifier is not None:
-            score = self.classifier.score(canonical)
-            if score >= self.classifier_threshold:
+            best_score = max(self.classifier.score(target) for target in scan_targets)
+            if best_score >= self.classifier_threshold:
                 findings.append(
                     Finding(
                         layer="classifier",
                         rule_id="ml.attack",
                         category="jailbreak",
                         severity=Severity.MEDIUM,
-                        score=score,
+                        score=best_score,
                         span=None,
-                        preview=f"classifier score {score:.2f}",
+                        preview=f"classifier score {best_score:.2f}",
                     )
                 )
 
@@ -210,28 +247,35 @@ class Firewall:
         return Decision(action=action, score=score, profile=self.policy.name, findings=[finding])
 
     # ----------------------------------------------------------------- guard
-    def guard(self, client: Any) -> GuardedClient:
-        return GuardedClient(self, client)
+    def guard(self, client: Any, session: SessionGuard | None = None) -> GuardedClient:
+        return GuardedClient(self, client, session=session)
 
 
 class GuardedClient:
     """Transparent wrapper for an OpenAI-style client."""
 
-    def __init__(self, firewall: Firewall, client: Any):
+    def __init__(self, firewall: Firewall, client: Any, session: SessionGuard | None = None):
         self.firewall = firewall
         self.client = client
-        self.chat = _GuardedChat(firewall, client)
+        self.session = session
+        self.chat = _GuardedChat(firewall, client, session=session)
 
 
 class _GuardedChat:
-    def __init__(self, firewall: Firewall, client: Any):
-        self.completions = _GuardedCompletions(firewall, client.chat.completions)
+    def __init__(self, firewall: Firewall, client: Any, session: SessionGuard | None = None):
+        self.completions = _GuardedCompletions(firewall, client.chat.completions, session=session)
 
 
 class _GuardedCompletions:
-    def __init__(self, firewall: Firewall, completions: Any):
+    def __init__(
+        self,
+        firewall: Firewall,
+        completions: Any,
+        session: SessionGuard | None = None,
+    ):
         self.firewall = firewall
         self.completions = completions
+        self.session = session
 
     def create(self, *args: Any, **kwargs: Any) -> Any:
         messages = kwargs.get("messages")
@@ -244,7 +288,15 @@ class _GuardedCompletions:
         if decision.action is Action.REDACT and decision.sanitized_messages is not None:
             kwargs["messages"] = decision.sanitized_messages
 
+        if self.session is not None:
+            self.session.observe_messages(messages)
+
         response = self.completions.create(*args, **kwargs)
+        if self.session is not None:
+            tool_decision = self.session.check_response_tools(response)
+            if tool_decision.action is Action.BLOCK:
+                raise FirewallBlocked(tool_decision)
+
         text = response_text(response)
         if text:
             output = self.firewall.scan_output(text)
@@ -288,9 +340,16 @@ def _dedupe(findings: Iterable[Finding]) -> list[Finding]:
     return out
 
 
-def _trusts(count: int, provenance: dict[int, str] | Sequence[str] | None) -> list[str]:
+def _trusts(
+    messages: Sequence[dict[str, Any]],
+    provenance: dict[int, str] | Sequence[str] | None,
+) -> list[str]:
+    count = len(messages)
     if provenance is None:
-        return ["trusted"] * count
+        return [
+            "untrusted" if m.get("role") in ("tool", "function") else "trusted"
+            for m in messages
+        ]
     if isinstance(provenance, dict):
         return [provenance.get(i, "trusted") for i in range(count)]
     trusts = list(provenance)
@@ -300,6 +359,8 @@ def _trusts(count: int, provenance: dict[int, str] | Sequence[str] | None) -> li
 
 
 def _redact_message(message: dict[str, Any], findings: list[Finding]) -> dict[str, Any]:
+    if message.get("role") == "system":
+        return dict(message)
     content = message.get("content")
     if not isinstance(content, str):
         return dict(message)

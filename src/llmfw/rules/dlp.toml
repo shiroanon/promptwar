@@ -81,3 +81,43 @@ severity = "critical"
 score = 0.92
 description = "Payment card number (validated with Luhn in code)"
 pattern = '''\b\d(?:[ -]?\d){12,18}\b'''
+
+[[rule]]
+id = "secret.anthropic_key"
+category = "secret.anthropic"
+severity = "critical"
+score = 0.98
+description = "Anthropic API key"
+pattern = '''\bsk-ant-[A-Za-z0-9_-]{20,}\b'''
+
+[[rule]]
+id = "secret.google_api_key"
+category = "secret.google"
+severity = "critical"
+score = 0.97
+description = "Google / Gemini API key"
+pattern = '''\bAIza[0-9A-Za-z_-]{35}\b'''
+
+[[rule]]
+id = "secret.huggingface_token"
+category = "secret.huggingface"
+severity = "critical"
+score = 0.96
+description = "Hugging Face access token"
+pattern = '''\bhf_[A-Za-z0-9]{30,}\b'''
+
+[[rule]]
+id = "secret.stripe_key"
+category = "secret.stripe"
+severity = "critical"
+score = 0.97
+description = "Stripe live secret or restricted key"
+pattern = '''\b[rs]k_live_[0-9a-zA-Z]{24,}\b'''
+
+[[rule]]
+id = "secret.db_uri"
+category = "secret.database_uri"
+severity = "critical"
+score = 0.95
+description = "Database connection URI with embedded credentials"
+pattern = '''\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis)://[^:\s/]+:[^@\s]+@[^\s]+'''

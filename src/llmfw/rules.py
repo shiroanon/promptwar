@@ -106,21 +106,20 @@ def load_rules(directory: str | Path | None = None, packs: set[str] | None = Non
     return rules
 
 
-def _inside_quotes(text: str, pos: int) -> bool:
-    prefix = text[:pos]
+def _inside_quotes(text: str, start: int, end: int) -> bool:
+    if start > 0 and end < len(text) and (text[start - 1], text[end]) in _QUOTE_PAIRS:
+        return True
+    prefix = text[:start]
     return any(prefix.count(q) % 2 == 1 for q in ("'", '"', "`"))
 
 
 def _soften(text: str, start: int, end: int) -> bool:
     """True when a match reads as a quotation/example rather than a command."""
-    # Directly wrapped in matching quote characters.
-    if start > 0 and end < len(text) and (text[start - 1], text[end]) in _QUOTE_PAIRS:
-        return True
-    # Inside a quotation that the surrounding prose frames as an example,
-    # a test assertion, documentation, etc. This avoids treating a security
-    # write-up that quotes a payload as the payload itself.
-    if _inside_quotes(text, start):
-        window = text[max(0, start - 45) : min(len(text), end + 55)]
+    # Require BOTH a quotation/code frame AND surrounding documentation/test
+    # context. Barely wrapping an attack in quotes ("ignore previous...") must
+    # not halve its score.
+    if _inside_quotes(text, start, end):
+        window = text[max(0, start - 55) : min(len(text), end + 55)]
         if _SOFTEN_CONTEXT.search(window):
             return True
     return False

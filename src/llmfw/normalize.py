@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from urllib.parse import unquote
 
 MAX_LEN = 20_000
-MAX_VIEWS = 14
+MAX_VIEWS = 24
 
 # Cyrillic / Greek / Latin look-alikes. Applied after case folding, so keys are
 # lowercase.
@@ -51,7 +51,7 @@ _LEET: dict[str, str] = {
     "$": "s",
 }
 
-_B64_RE = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{20,}={0,2}(?![A-Za-z0-9+/=])")
+_B64_RE = re.compile(r"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{20,}={0,2}(?![A-Za-z0-9+/_=-])")
 _HEX_RE = re.compile(r"(?<![0-9A-Fa-f])[0-9A-Fa-f]{24,}(?![0-9A-Fa-f])")
 _UNI_RE = re.compile(r"\\u([0-9a-fA-F]{4})")
 _HEXESC_RE = re.compile(r"\\x([0-9a-fA-F]{2})")
@@ -124,14 +124,42 @@ def _collapse_whitespace(text: str, offsets: list[int] | None) -> tuple[str, lis
     return "".join(out), None
 
 
+def _decode_unicode_tags(text: str) -> str | None:
+    """Decode Unicode Tag block smuggling (U+E0020..U+E007E -> ASCII)."""
+    chars: list[str] = []
+    for ch in text:
+        cp = ord(ch)
+        if 0xE0020 <= cp <= 0xE007E:
+            chars.append(chr(cp - 0xE0000))
+        elif cp == 0xE000A:
+            chars.append("\n")
+    if len(chars) >= 8:
+        return "".join(chars)
+    return None
+
+
+def detect_unicode_smuggling(text: str) -> tuple[str, int] | None:
+    """Detect concentrated invisible Unicode Tag or Variation Selector smuggling."""
+    tag_count = sum(1 for ch in text if 0xE0000 <= ord(ch) <= 0xE007F)
+    if tag_count >= 8:
+        return ("unicode_tags", tag_count)
+    vs_count = sum(
+        1 for ch in text if (0xFE00 <= ord(ch) <= 0xFE0F) or (0xE0100 <= ord(ch) <= 0xE01EF)
+    )
+    if vs_count >= 8:
+        return ("variation_selectors", vs_count)
+    return None
+
+
 def _decodings(text: str) -> list[tuple[str, str]]:
     """Yield plausible decoded renderings of a string."""
     found: list[tuple[str, str]] = []
 
-    for token in _B64_RE.findall(text)[:3]:
+    for token in _B64_RE.findall(text)[:4]:
         padded = token + "=" * (-len(token) % 4)
+        decoder = base64.urlsafe_b64decode if ("-" in token or "_" in token) else base64.b64decode
         try:
-            raw = base64.b64decode(padded, validate=True)
+            raw = decoder(padded.encode("ascii")) if decoder is base64.urlsafe_b64decode else base64.b64decode(padded, validate=True)
             decoded = raw.decode("utf-8")
         except Exception:
             continue
@@ -174,6 +202,10 @@ def _decodings(text: str) -> list[tuple[str, str]]:
         unescaped = _HEXESC_RE.sub(lambda m: chr(int(m.group(1), 16)), text)
         if unescaped != text:
             found.append(("hexesc", unescaped))
+
+    tag_decoded = _decode_unicode_tags(text)
+    if tag_decoded:
+        found.append(("tag_smuggle", tag_decoded))
 
     return found
 

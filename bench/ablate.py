@@ -44,15 +44,18 @@ def run(args: argparse.Namespace) -> dict[str, dict[str, float]]:
         "without normalization": {"enable_normalization": False},
         "without rules": {"enable_rules": False},
         "without similarity": {"enable_similarity": False},
+        "without semantic": {"enable_semantic": False},
         "without classifier": {"enable_classifier": False},
         "rules only": {
             "enable_similarity": False,
+            "enable_semantic": False,
             "enable_classifier": False,
             "enable_normalization": False,
         },
         "normalization only": {
             "enable_rules": False,
             "enable_similarity": False,
+            "enable_semantic": False,
             "enable_classifier": False,
             "enable_dlp": False,
         },

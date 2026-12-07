@@ -1,0 +1,11 @@
+.git
+.venv
+venv
+__pycache__
+.pytest_cache
+.ruff_cache
+.llmfw
+results
+*.egg-info
+build
+dist

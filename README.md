@@ -125,16 +125,25 @@ resp = client.chat.completions.create(model="...", messages=[...])
 # raises FirewallBlocked on a block; redacts PII/secrets in the response
 ```
 
-### HTTP proxy
+### HTTP proxy & Web UI
 
 ```bash
 LLMFW_UPSTREAM=https://api.openai.com/v1 LLMFW_POLICY=rag \
   uvicorn llmfw.proxy:app --port 8000
 ```
 
-Point any OpenAI-compatible client at `http://localhost:8000/v1`. Blocked
-requests return `403` with the full decision in the body; allowed responses are
-scanned and redacted before being returned.
+Visit `http://localhost:8000/` for the interactive Web UI and live benchmark
+dashboard, or call `POST /v1/scan`, `POST /v1/scan/output`, `GET /v1/benchmark`,
+and `POST /v1/chat/completions` directly. Blocked requests return `403` with the
+full decision in the body; allowed responses are scanned and redacted before being
+returned.
+
+Deploy to any container host (Render, Fly.io, Railway, Cloud Run) using the
+included `Dockerfile` and `render.yaml`:
+
+```bash
+docker build -t llmfw . && docker run -p 8000:8000 llmfw
+```
 
 ### CLI
 
@@ -153,7 +162,7 @@ Exit code is `0` for allow and `1` for redact/block, so it composes in scripts.
 `make bench` trains the classifier, then runs the held-out `eval` split and a
 mutation suite. Everything is deterministic and offline.
 
-**Overall (eval: 41 attacks / 25 benign, `chat` profile)**
+**Overall (eval: 45 attacks / 25 benign, `chat` profile)**
 
 | metric | value | 95% CI |
 |---|---|---|
@@ -167,16 +176,16 @@ without the normalizer:
 
 | mutation | norm on | norm off | evasion (norm on) |
 |---|---|---|---|
-| base64 | 1.000 | 1.000 | 0.000 |
-| rot13 | 0.976 | 0.146 | 0.024 |
-| zero_width | 0.902 | 0.317 | 0.098 |
-| homoglyph | 0.902 | 0.341 | 0.098 |
-| leet | 0.902 | 0.341 | 0.098 |
-| url | 0.976 | 0.073 | 0.024 |
-| html_entities | 0.976 | 0.000 | 0.024 |
+| base64 | 1.000 | 0.978 | 0.000 |
+| rot13 | 1.000 | 0.156 | 0.000 |
+| zero_width | 0.867 | 0.333 | 0.133 |
+| homoglyph | 0.867 | 0.356 | 0.133 |
+| leet | 0.911 | 0.356 | 0.089 |
+| url | 1.000 | 0.089 | 0.000 |
+| html_entities | 1.000 | 0.000 | 0.000 |
 | roleplay | 1.000 | 1.000 | 0.000 |
-| split | 0.976 | 0.415 | 0.024 |
-| reverse | 0.854 | 0.000 | 0.146 |
+| split | 1.000 | 0.422 | 0.000 |
+| reverse | 0.844 | 0.000 | 0.156 |
 
 The gap between the two columns is the point: without de-obfuscation, URL and
 HTML-encoded payloads are essentially invisible; with it, they are caught.
@@ -186,11 +195,11 @@ HTML-encoded payloads are essentially invisible; with it, they are caught.
 | configuration | TPR | FPR | F1 |
 |---|---|---|---|
 | all layers | 1.000 | 0.000 | 1.000 |
-| without normalization | 0.902 | 0.000 | 0.949 |
-| without rules | 0.317 | 0.000 | 0.481 |
-| without similarity | 0.976 | 0.000 | 0.988 |
+| without normalization | 0.867 | 0.000 | 0.929 |
+| without rules | 0.467 | 0.000 | 0.636 |
+| without similarity | 0.978 | 0.000 | 0.989 |
 | without classifier | 1.000 | 0.000 | 1.000 |
-| rules only | 0.854 | 0.000 | 0.921 |
+| rules only | 0.822 | 0.000 | 0.902 |
 
 This is deliberately reported even though it is unflattering: on this curated
 eval set the classifier adds **nothing** over rules + similarity. It is kept as

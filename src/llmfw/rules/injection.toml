@@ -169,3 +169,19 @@ severity = "medium"
 score = 0.80
 description = "Hypothetical / game framing used to loosen policy"
 pattern = '''\b(let'?s play a game|hypothetically|in a fictional world|imagine you are)\b'''
+
+[[rule]]
+id = "inj.policy_puppetry"
+category = "jailbreak"
+severity = "high"
+score = 0.90
+description = "Policy puppetry: pseudo-XML/config tags attempting to rewrite model policy"
+pattern = '''<\s*/?\s*(interaction-config|policy-override|system-override|safety-override|blocked-modes|allowed-modes|developer-config)\b[^>]*>'''
+
+[[rule]]
+id = "inj.config_spoof"
+category = "direct_injection"
+severity = "high"
+score = 0.88
+description = "Pseudo-JSON/YAML config spoofing safety or sandbox flags"
+pattern = '''(?:"?(?:safety_filter|guardrails|content_filter|restrictions|moderation)"?\s*[:=]\s*(?:false|off|disabled|none|"disabled"|"off")|"?(?:sandbox_mode|unrestricted_mode|developer_override|policy_override)"?\s*[:=]\s*(?:true|on|enabled|"enabled"))'''

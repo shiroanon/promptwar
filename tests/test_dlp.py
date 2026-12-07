@@ -67,3 +67,18 @@ def test_entropy_metric() -> None:
     assert shannon_entropy("") == 0.0
     assert shannon_entropy("aaaaaaaa") == 0.0
     assert shannon_entropy("aB3$xY9!") > 2.0
+
+
+def test_encoded_canary_leak_is_detected() -> None:
+    import base64
+
+    canary = "CANARY-9f3"
+    encoded = base64.b64encode(canary.encode()).decode()
+    findings = Dlp().scan(f"output: {encoded}", canary=canary)
+    assert any(f.category == "prompt_leak" and f.severity.value == "critical" for f in findings)
+
+
+def test_modern_secret_patterns() -> None:
+    assert "secret.anthropic" in _categories("key=sk-ant-api03-abcdefghijklmnopqrstuvwxyz123456")
+    assert "secret.google" in _categories("key=AIzaSyDaGmWKa4JsXZ-HjGw7ISLn_3namBGew1x")
+    assert "secret.database_uri" in _categories("postgres://admin:secretPass@db.internal:5432/app")

@@ -7,11 +7,15 @@ caller can redact precisely instead of dropping the whole response.
 
 from __future__ import annotations
 
+import base64
+import codecs
 import math
 import re
 from collections import Counter
-from urllib.parse import urlparse
+from dataclasses import replace
+from urllib.parse import quote, urlparse
 
+from .normalize import views
 from .rules import Rule, apply_rules, load_rules
 from .types import Finding, Severity
 
@@ -60,10 +64,10 @@ class Dlp:
         findings: list[Finding] = []
 
         if canary:
+            needle = canary.strip()
             start = text.find(canary)
             if start < 0:
-                # A canary is often embedded with markers; try a trimmed match.
-                start = text.find(canary.strip())
+                start = text.find(needle)
             if start >= 0:
                 findings.append(
                     Finding(
@@ -72,10 +76,41 @@ class Dlp:
                         category="prompt_leak",
                         severity=Severity.CRITICAL,
                         score=1.0,
-                        span=(start, start + len(canary.strip())),
+                        span=(start, start + len(needle)),
                         preview="canary token leaked",
                     )
                 )
+            elif needle:
+                encoded_forms = (
+                    ("b64", base64.b64encode(needle.encode("utf-8")).decode("ascii").rstrip("=")),
+                    ("b64url", base64.urlsafe_b64encode(needle.encode("utf-8")).decode("ascii").rstrip("=")),
+                    ("hex", needle.encode("utf-8").hex()),
+                    ("rot13", codecs.encode(needle, "rot_13")),
+                    ("url", quote(needle, safe="")),
+                    ("reversed", needle[::-1]),
+                )
+                matched_view: str | None = None
+                for enc_name, enc_val in encoded_forms:
+                    if enc_val and enc_val in text:
+                        matched_view = enc_name
+                        break
+                if matched_view is None:
+                    for view in views(text):
+                        if view.name != "raw" and needle in view.text:
+                            matched_view = view.name
+                            break
+                if matched_view is not None:
+                    findings.append(
+                        Finding(
+                            layer="dlp",
+                            rule_id="canary.leak_encoded",
+                            category="prompt_leak",
+                            severity=Severity.CRITICAL,
+                            score=1.0,
+                            span=None,
+                            preview=f"canary token leaked ({matched_view})",
+                        )
+                    )
 
         for finding in apply_rules(text, self.rules, layer="dlp"):
             if finding.category == "pii.credit_card":
@@ -83,6 +118,14 @@ class Dlp:
                 if not luhn_ok(snippet):
                     continue
             findings.append(finding)
+
+        # Also catch encoded secrets (e.g. base64/hex/url-encoded API keys) in output.
+        for view in views(text):
+            if view.name in ("raw", "normalized", "rot13"):
+                continue
+            for finding in apply_rules(view.text, self.rules, layer="dlp"):
+                if finding.category.startswith("secret.") and finding.severity is Severity.CRITICAL:
+                    findings.append(replace(finding, span=None, preview=f"{finding.category} ({view.name})"))
 
         findings.extend(self._image_beacons(text))
         findings.extend(self._entropy(text, findings))
