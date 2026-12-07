@@ -6,8 +6,6 @@ this module. Run with::
     uvicorn llmfw.proxy:app --host 0.0.0.0 --port 8000
 """
 
-from __future__ import annotations
-
 import json
 import os
 from pathlib import Path
@@ -234,8 +232,8 @@ def create_app(
         return HTMLResponse(_UI_HTML)
 
     @app.get("/health")
-    def health() -> dict[str, Any]:
-        return {"ok": True, "version": __version__, "profile": fw.policy.name}
+    def health() -> dict[str, bool]:
+        return {"ok": True}
 
     @app.post("/v1/scan")
     async def scan_input(request: Request) -> Any:

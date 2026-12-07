@@ -189,7 +189,7 @@ class Firewall:
                 for finding in apply_rules(view.text, self.rules):
                     findings.append(_map_span(view, finding))
 
-        canonical = normalize_text(text)
+        canonical = normalize_text(text) if self.enable_normalization else text
         scan_targets = [canonical]
         if self.enable_normalization:
             for view in all_views:
