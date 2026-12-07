@@ -237,7 +237,7 @@ What is **not** committed:
 | videos / screenshots | diagrams are Mermaid/SVG |
 
 The classifier is a 60 KB artifact produced from source in ~3 seconds. The
-working tree is roughly **1 MB**, leaving ~9 MB of headroom.
+working tree is well under 1 MB, leaving ~9 MB of headroom.
 
 ---
 
